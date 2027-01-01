@@ -29,7 +29,7 @@ private struct MainTabChrome: View {
                     MiniMasaBar()
                         // Persistent top bar overlays this stack. Keep Masa controls below it.
                         .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 68 : (UIScreen.main.bounds.width <= 375 ? 58 : 62))
-                        .background(Koz.surface)
+                        .background(Kagit.sheet)
                 } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                     CallMinimizedBar(call: call)
                 }
@@ -69,23 +69,13 @@ private struct MainTabChrome: View {
                     Spacer(minLength: 0)
                         .allowsHitTesting(false)
                     if !keyboardOpen {
-                        ZStack(alignment: .top) {
-                            HStack(alignment: .center, spacing: 10) {
-                                HStack(spacing: 4) {
-                                    tabButton(0, "Sohbetler", "bubble.left.and.text.bubble.right", badge: model.chatsUnreadTotal)
-                                    tabButton(3, "Alanlar", "hexagon", badge: model.alanUnreadTotal)
-                                    tabButton(4, "Ayarlar", "gearshape")
-                                }
-                                .padding(6)
-                                .background(Koz.fold(KozLayout.radiusBar, sharp: 8).fill(Koz.surface.opacity(0.94)))
-                                .overlay(Koz.fold(KozLayout.radiusBar, sharp: 8).stroke(Koz.line, lineWidth: 1))
-                                profileBubble
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.top, 10)
-                            .padding(.bottom, 4)
+                        KagitTabBar(
+                            selectedTab: model.selectedTab,
+                            sohbetBadge: model.chatsUnreadTotal,
+                            alanBadge: model.alanUnreadTotal
+                        ) { tab in
+                            selectTab(tab.rawValue)
                         }
-                        .kozChrome(.bottom)
                     }
                 }
             }
@@ -118,7 +108,10 @@ private struct MainTabChrome: View {
                 model.conversationChromeIDs = keepAlanRoom ? ["alan-sahne"] : []
             }
         }
-        .sheet(isPresented: $showStatusSheet) { PresencePickerSheet() }
+        .sheet(isPresented: $showStatusSheet) {
+            PresencePickerSheet()
+                .kagitSheet()
+        }
         .animation(KODEMotion.fade, value: model.selectedTab)
         .animation(.easeOut(duration: 0.2), value: keyboardOpen)
         .environment(\.kodePauseMotion, keyboardOpen)
@@ -134,7 +127,7 @@ private struct MainTabChrome: View {
             if model.selectedTab == 2 && model.showWorldViewer {
                 Koz.stageInk.ignoresSafeArea()
             } else {
-                KozBackdrop()
+                KagitBackdrop()
             }
         }
         .background(TabReselectHook {
@@ -156,7 +149,7 @@ private struct MainTabChrome: View {
             )
             .presentationDetents([.height(560)])
             .presentationDragIndicator(.visible)
-            .presentationBackground(Koz.ink)
+            .kagitSheet()
         }
         .sheet(isPresented: $model.showNewPost) {
             KodeTermsGate { NewPostView() }
@@ -206,61 +199,24 @@ private struct MainTabChrome: View {
             .environment(\.kodePauseMotion, keyboardOpen || !on)
     }
 
-    private func tabButton(_ index: Int, _ title: String, _ icon: String, badge: Int = 0) -> some View {
+    private func selectTab(_ index: Int) {
         let on = model.selectedTab == index
-        return Button {
-            KODEHaptics.selection()
-            model.showFeedActivity = false
-            if index == 3 {
+        KODEHaptics.selection()
+        model.showFeedActivity = false
+        if index == 3 {
+            model.showWorldViewer = false
+            model.returnToAlanlarList()
+        } else if on {
+            if model.showWorldViewer {
                 model.showWorldViewer = false
-                model.returnToAlanlarList()
-            } else if on {
-                if model.showWorldViewer {
-                    model.showWorldViewer = false
-                } else {
-                    model.scrollToTopTick += 1
-                }
             } else {
-                model.showWorldViewer = false
-                if index == 2 { model.worldHubSection = .feed }
+                model.scrollToTopTick += 1
             }
-            model.selectedTab = index
-        } label: {
-            VStack(spacing: 3) {
-                Group {
-                    if index == 2 {
-                        KozSparkTabIcon(active: on, balance: model.sparkCount)
-                    } else {
-                        Image(systemName: icon)
-                            .font(.system(size: 18, weight: .semibold))
-                    }
-                }
-                    .frame(height: 22)
-                    .overlay(alignment: .topTrailing) {
-                        if badge > 0 {
-                            KozCount(count: badge).fixedSize().offset(x: 12, y: -6)
-                        }
-                    }
-                Text(title)
-                    .font(KozFont.body(10.5, weight: .semibold, relativeTo: .caption2))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 2)
-            }
-            .foregroundStyle(on ? Koz.apricot : Koz.dim)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background {
-                if on {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(LinearGradient(colors: [Koz.apricot.opacity(0.2), Koz.ember.opacity(0.14)], startPoint: .top, endPoint: .bottom))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Koz.ember.opacity(0.35), lineWidth: 1))
-                }
-            }
-            .contentShape(Rectangle())
+        } else {
+            model.showWorldViewer = false
+            if index == 2 { model.worldHubSection = .feed }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("tab-\(title)")
-        .accessibilityAddTraits(on ? .isSelected : [])
+        model.selectedTab = index
     }
 
     private var tabSelection: Binding<Int> {
@@ -304,15 +260,15 @@ struct KODEPersistentTopBar: View {
 
             HStack(spacing: 4) {
                 NowPlayingTopButton(side: iconSide)
-                    .background(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).fill(Koz.raised.opacity(0.6)))
+                    .background(RoundedRectangle(cornerRadius: iconSide * 0.35, style: .continuous).fill(Kagit.well))
                 KozIconButton(icon: "bell", label: "Bildirimler", side: iconSide, badge: model.unreadActivityCount) {
                     model.showFeedActivity.toggle()
                 }
                 PowerSavingTopButton(side: iconSide)
             }
             .padding(3)
-            .background(Koz.fold(16, sharp: 5).fill(Koz.layer.opacity(0.7)))
-            .overlay(Koz.fold(16, sharp: 5).stroke(Koz.line, lineWidth: 1).allowsHitTesting(false))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1).allowsHitTesting(false))
             .fixedSize()
 
             Spacer(minLength: 2)
@@ -321,8 +277,8 @@ struct KODEPersistentTopBar: View {
         .padding(.horizontal, compact ? 10 : 14)
         .frame(maxWidth: .infinity)
         .frame(height: barHeight)
-        .background(Koz.surface)
-        .background(Koz.surface.ignoresSafeArea(edges: .top))
+        .background(Kagit.paper)
+        .background(Kagit.paper.ignoresSafeArea(edges: .top))
     }
 
     private var topActions: some View {
@@ -336,8 +292,8 @@ struct KODEPersistentTopBar: View {
             } label: {
                 SparkEmblemView(size: compact ? 22 : 24, animated: !model.pausesAmbientMotion, showHalo: true)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Koz.layer))
-                    .overlay(Circle().stroke(model.selectedTab == 2 ? Koz.apricot : Koz.spark.opacity(0.55), lineWidth: model.selectedTab == 2 ? 2 : 1))
+                    .background(Circle().fill(Kagit.well))
+                    .overlay(Circle().stroke(model.selectedTab == 2 ? Kagit.clay : Kagit.gold.opacity(0.55), lineWidth: model.selectedTab == 2 ? 2 : 1))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Spark")
@@ -350,48 +306,16 @@ struct KODEPersistentTopBar: View {
             } label: {
                 Image(systemName: "square.and.pencil")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Koz.onEmber)
+                    .foregroundStyle(Kagit.sheet)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Koz.emberGradient))
-                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                    .background(Circle().fill(Kagit.clay))
+                    .overlay(Circle().stroke(Kagit.line, lineWidth: 1))
             }
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Gönderi veya hikâye paylaş")
         }
     }
 
-}
-
-private extension MainTabChrome {
-    var profileBubble: some View {
-        let status = model.profile.presence
-        let side: CGFloat = 62
-        return Button {
-            model.showOwnProfileCard = true
-        } label: {
-            ZStack(alignment: .bottomTrailing) {
-                Group {
-                    if model.profileFace(personID: model.kodeID, name: model.ownFeedAuthorName()) == .photo {
-                        BasicProfileFrameAvatar(assetName: "profile_basic", size: side, level: model.questState.level, animated: false) {
-                            ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: side)
-                        }
-                    } else {
-                        KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: side, animated: true)
-                    }
-                }
-                .allowsHitTesting(false)
-                PresenceDot(status: status, size: max(12, side * 0.26))
-                    .padding(1.5)
-                    .background(Circle().fill(Koz.ink))
-                    .offset(x: 2, y: 2)
-            }
-            .frame(width: SparkFrameMetrics.canvasSide(avatar: side) + 8, height: SparkFrameMetrics.canvasSide(avatar: side) + 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Profil kartım")
-        .accessibilityHint(KODELevelDisplay.isVisible ? "Seviye \(model.questState.level)" : "Profil kartını aç")
-    }
 }
 
 /// Üst bardaki durum açılır menüsü.
@@ -542,8 +466,8 @@ enum KODETabChrome {
     static func apply() {
         let appearance = UITabBarAppearance()
         appearance.configureWithDefaultBackground()
-        let muted = UIColor(red: 0.54, green: 0.59, blue: 0.68, alpha: 1)
-        let selected = UIColor(red: 1.0, green: 0.70, blue: 0.42, alpha: 1)
+        let muted = UIColor(red: 0.541, green: 0.482, blue: 0.439, alpha: 1)
+        let selected = UIColor(red: 0.769, green: 0.318, blue: 0.247, alpha: 1)
         for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
             item.normal.iconColor = muted
             item.normal.titleTextAttributes = [.foregroundColor: muted]
@@ -553,10 +477,10 @@ enum KODETabChrome {
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
         if let title = UIFont(name: "BricolageGrotesque-SemiBold", size: 17) {
-            UINavigationBar.appearance().titleTextAttributes = [.font: title, .foregroundColor: UIColor(Koz.paper)]
+            UINavigationBar.appearance().titleTextAttributes = [.font: title, .foregroundColor: UIColor(Kagit.ink)]
         }
         if let large = UIFont(name: "BricolageGrotesque-Bold", size: 30) {
-            UINavigationBar.appearance().largeTitleTextAttributes = [.font: large, .foregroundColor: UIColor(Koz.paper)]
+            UINavigationBar.appearance().largeTitleTextAttributes = [.font: large, .foregroundColor: UIColor(Kagit.ink)]
         }
     }
 }

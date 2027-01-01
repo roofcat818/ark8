@@ -29,8 +29,8 @@ final class KODEChatTransitionUITests: XCTestCase {
     }
 
     private func openChatRow(_ name: String) {
-        if app.buttons["Sohbetler"].exists && app.buttons["Medya ekle"].exists {
-            app.buttons["Sohbetler"].tap()
+        if app.buttons["tab-Sohbet"].exists && app.buttons["Medya ekle"].exists {
+            app.buttons["tab-Sohbet"].tap()
         }
         let cell = app.cells.containing(.staticText, identifier: name).firstMatch
         if cell.waitForExistence(timeout: 3), cell.isHittable {
@@ -83,22 +83,22 @@ final class KODEChatTransitionUITests: XCTestCase {
     }
 
     func testAlanRoomKeepsTappableAlanlarTabAndReturnsToList() throws {
-        app.buttons["Alanlar"].tap()
+        app.buttons["tab-Alan"].tap()
         XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4))
         tapHittable(app.staticTexts.matching(identifier: "Alan 0"))
         XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4))
-        let alanlar = app.buttons["Alanlar"]
+        let alanlar = app.buttons["tab-Alan"]
         XCTAssertTrue(alanlar.waitForExistence(timeout: 4), "Alan room must keep the tab bar visible")
-        XCTAssertTrue(alanlar.isHittable, "Alanlar tab must stay tappable inside a room")
+        XCTAssertTrue(alanlar.isHittable, "Alan tab must stay tappable inside a room")
         assertNoBlackSafeAreaStrips(XCUIScreen.main.screenshot().image)
         alanlar.tap()
-        XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4), "Alanlar must return to the main Alan list")
-        XCTAssertTrue(app.buttons["Alanlar"].isHittable)
+        XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4), "Alan must return to the main Alan list")
+        XCTAssertTrue(app.buttons["tab-Alan"].isHittable)
         assertNoBlackSafeAreaStrips(XCUIScreen.main.screenshot().image)
     }
 
     func testQuickTabSwitchKeepsVisiblePageTappableAndMesajlarSwipeBack() throws {
-        let tabs = ["Alanlar", "Ayarlar", "Spark", "Sohbetler", "Alanlar", "Sohbetler"]
+        let tabs = ["Alan", "Sen", "Sahne", "Sohbet", "Alan", "Sohbet"]
         for title in tabs {
             let button = app.buttons["tab-\(title)"]
             XCTAssertTrue(button.waitForExistence(timeout: 4), "\(title) sekmesi yok")
@@ -119,8 +119,8 @@ final class KODEChatTransitionUITests: XCTestCase {
     }
 
     func testEdgeSwipeReturnsFromMesajlarChat() throws {
-        if app.buttons["Sohbetler"].exists {
-            app.buttons["Sohbetler"].tap()
+        if app.buttons["tab-Sohbet"].exists {
+            app.buttons["tab-Sohbet"].tap()
         }
         openChatRow("Kişi 0")
         XCTAssertTrue(app.buttons["Medya ekle"].waitForExistence(timeout: 4) || app.buttons["Sohbetler"].waitForExistence(timeout: 2))
@@ -133,7 +133,7 @@ final class KODEChatTransitionUITests: XCTestCase {
     }
 
     private func tabBarVisible() -> Bool {
-        let tabs = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sohbetler'"))
+        let tabs = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Sohbet'"))
         return tabs.count > 0 && !app.buttons["Medya ekle"].exists
     }
 

@@ -192,7 +192,7 @@ struct KODEChip: View {
     var action: () -> Void
 
     var body: some View {
-        KozChip(title: title, selected: selected, action: action)
+        KagitChip(title: title, selected: selected, action: action)
     }
 }
 
@@ -389,24 +389,13 @@ struct KODEPrimaryButtonStyle: ButtonStyle {
     @EnvironmentObject var model: AppModel
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(KODEType.headline)
-            .foregroundStyle(Koz.onEmber)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .font(KagitFont.button)
+            .foregroundStyle(Kagit.sheet)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 18)
-            .background(
-                LinearGradient(
-                    colors: [Koz.apricot, model.palette.accent],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .clipShape(Koz.fold(15, sharp: 5))
-            .overlay(
-                Koz.fold(15, sharp: 5)
-                    .stroke(Koz.apricot.opacity(0.42), lineWidth: 1)
-            )
-            .shadow(color: model.palette.accent.opacity(0.24), radius: 10, y: 4)
-            .contentShape(Koz.fold(15, sharp: 5))
+            .background(Kagit.clay)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)
@@ -417,17 +406,17 @@ struct KODESecondaryButtonStyle: ButtonStyle {
     @EnvironmentObject var model: AppModel
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(KODEType.headline)
-            .foregroundStyle(model.palette.text)
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .font(KagitFont.button)
+            .foregroundStyle(Kagit.ink)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, 18)
-            .background(model.palette.elevated)
-            .clipShape(Koz.fold(15, sharp: 5))
+            .background(Kagit.sheet)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
-                Koz.fold(15, sharp: 5)
-                    .stroke(model.palette.hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Kagit.line, lineWidth: 1)
             )
-            .contentShape(Koz.fold(15, sharp: 5))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.78), value: configuration.isPressed)

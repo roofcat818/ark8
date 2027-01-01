@@ -63,6 +63,7 @@ struct RootView: View {
             || args.contains("-KODEIntegrationFrames")
             || args.contains("-KODEIntegrationCoverCombos")
             || args.contains("-KODEIntegrationStickers")
+            || args.contains("-KODEKagitStage1Preview")
         #else
         return false
         #endif
@@ -90,6 +91,8 @@ struct RootView: View {
         } else if args.contains("-KODEIntegrationCoverCombos") {
             SparkCoverComboScreenshotScreen()
                 .onAppear { model.ensureIntegrationScreenshotDemo() }
+        } else if args.contains("-KODEKagitStage1Preview") {
+            KagitKapilarPreview()
         } else {
             SparkStickerPickerDrawer(onSparkSticker: { _ in }, onMistikSticker: { _ in })
                 .onAppear { model.ensureIntegrationScreenshotDemo() }
@@ -102,7 +105,7 @@ struct RootView: View {
     var body: some View {
         let _ = theme.kind
         ZStack {
-            KozBackdrop()
+            KagitBackdrop()
             if debugScreenshotScreen {
                 debugScreenshotContent
             } else if !model.onboarded {

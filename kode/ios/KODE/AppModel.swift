@@ -1113,6 +1113,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         locked = false
         profile.displayName = "Denetim"
         profile.setupComplete = true
+        settings.theme = .paper
+        KODETheme.shared.apply(.paper)
         let now = Date()
         let expiry = now.addingTimeInterval(60 * 60 * 20)
         var seededContacts: [Contact] = []

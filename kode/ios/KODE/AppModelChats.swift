@@ -256,6 +256,8 @@ extension AppModel {
         profile.displayName = "Kaan"
         profile.setupComplete = true
         settings.demoMode = true
+        settings.theme = .paper
+        KODETheme.shared.apply(.paper)
         selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
             if (ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")

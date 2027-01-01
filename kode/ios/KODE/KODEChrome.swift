@@ -39,10 +39,9 @@ struct KODEHeaderChrome: ViewModifier {
 }
 
 /// Single bottom clearance for the overlaid tab bar. Screens must not add their own 64/78/88 gaps.
-/// Profile bubble: 62 pt avatar / 0.626 hole, plus 8 pt, plus 10 pt top and 4 pt bottom padding ≈ 121.
-/// 122 pt keeps the Alan composer above that bubble. The inset sits above the home indicator.
+/// Sıcak kâğıt sekme çubuğu: yükseklik 68, alt 22. İçerik home indicator üstünde kalır.
 enum KODEChromeMetrics {
-    static let tabBarClearance: CGFloat = 122
+    static let tabBarClearance: CGFloat = 112
 }
 
 extension View {
@@ -91,7 +90,7 @@ private struct KODETabRootChromeBody<Content: View>: View {
                 if !model.hidesTabBar {
                     // Mini Masa sits above this page. Keep the persistent top bar
                     // clearance so the Alan header never slides under it.
-                    Koz.surface.frame(height: model.showsMiniMasaBar ? 0 : topInset)
+                    Kagit.paper.frame(height: model.showsMiniMasaBar ? 0 : topInset)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

@@ -186,6 +186,19 @@ struct KODEApp: App {
                     if ProcessInfo.processInfo.arguments.contains("-KODEScreenshotDemo") {
                         model.ensureDemoPeer()
                     }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Preview")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEThemePaper")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs") {
+                        model.settings.theme = .paper
+                        KODETheme.shared.apply(.paper)
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs") {
+                        model.onboarded = true
+                        model.locked = false
+                        model.profile.displayName = "Kaan"
+                        model.profile.setupComplete = true
+                        model.ensureDemoPeer()
+                    }
                     if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanSettingsDemo")
