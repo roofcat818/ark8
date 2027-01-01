@@ -762,14 +762,14 @@ struct KozBubble: ViewModifier {
     var highlighted = false
 
     func body(content: Content) -> some View {
-        let shape = KODEBubbleShape(outgoing: outgoing)
+        let paper = KODETheme.shared.kind.isLight
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         content
-            .padding(.horizontal, compact ? 10 : 13)
+            .padding(.horizontal, compact ? 10 : 12)
             .padding(.vertical, compact ? 7 : 10)
-            .background(outgoing ? Koz.mineGradient : Koz.theirsGradient)
+            .background(paper ? (outgoing ? Kagit.meBubble : Kagit.sheet) : (outgoing ? Koz.bubbleMineEnd : Koz.bubbleTheirsEnd))
             .clipShape(shape)
-            .overlay(shape.stroke(highlighted ? Koz.spark : (outgoing ? Color.clear : Koz.bubbleTheirsLine), lineWidth: highlighted ? 2 : 1))
-            .shadow(color: KODETheme.shared.kind.isLight ? .clear : (outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22)), radius: 6, y: 3)
+            .overlay(shape.stroke(highlighted ? Kagit.clay : (outgoing || !paper ? Color.clear : Kagit.line), lineWidth: highlighted ? 2 : 1))
     }
 }
 

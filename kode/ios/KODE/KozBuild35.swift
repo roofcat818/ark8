@@ -285,15 +285,11 @@ struct KozChromeSurface: View {
     var edge: VerticalEdge
 
     var body: some View {
-        Koz.surface
-            .background(Koz.surface)
+        (KODETheme.shared.kind.isLight ? Kagit.paper : Koz.surface)
             .overlay(alignment: edge == .top ? .bottom : .top) {
-                LinearGradient(
-                    colors: [Koz.line.opacity(0.2), Koz.ember.opacity(0.28), Koz.line.opacity(0.2)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(height: 1)
+                Rectangle()
+                    .fill(KODETheme.shared.kind.isLight ? Kagit.line : Koz.line.opacity(0.4))
+                    .frame(height: 1)
             }
             .ignoresSafeArea(edges: edge == .top ? .top : .bottom)
             .allowsHitTesting(false)

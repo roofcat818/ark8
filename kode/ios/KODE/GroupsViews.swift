@@ -116,48 +116,49 @@ struct GroupChatScreen: View {
 
     private func groupHeader(_ group: KodeGroup) -> some View {
         HStack(spacing: 10) {
-            Button {
+            KagitBackButton(label: "Sohbetler") {
                 if model.pendingOpenGroupID == group.id { model.pendingOpenGroupID = nil }
                 dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .foregroundStyle(model.palette.text)
-                    .frame(width: 28, height: 44)
             }
-            .accessibilityLabel("Sohbetler")
             Button { showInfo = true } label: {
                 HStack(spacing: 10) {
-                    GroupAvatarView(name: group.name, size: 40)
+                    GroupAvatarView(name: group.name, size: 36)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(group.name)
-                            .font(.headline)
-                            .foregroundStyle(model.palette.text)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Kagit.ink)
                             .lineLimit(1)
-                        Text("\(group.members.count)/\(KodeLimits.groupMembersMax) üye")
-                            .font(.caption2)
-                            .foregroundStyle(model.palette.secondary)
+                        Text("\(group.members.count) üye")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Kagit.pine)
                     }
                 }
             }
-            .buttonStyle(KODEPressButtonStyle())
+            .buttonStyle(.plain)
             .accessibilityLabel("Grup bilgisi")
             Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                capsuleIcon("phone.fill", "Ara") { model.startGroupCall(group) }
-                capsuleIcon("magnifyingglass", "Ara") { searchTick += 1 }
-                capsuleIcon("slider.horizontal.3", "Grup ayarları") { showInfo = true }
-                capsuleIcon("person.badge.plus", "Arkadaş davet et") { showFriendInvite = true }
+            Button("Ara") { model.startGroupCall(group) }
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(Kagit.sheet)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.ink))
+            Button { searchTick += 1 } label: {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
-            .background(model.palette.elevated)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(model.palette.hairline, lineWidth: 1))
+            .accessibilityLabel("Ara")
+            Button { showFriendInvite = true } label: {
+                Image(systemName: "person.badge.plus")
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+            }
+            .accessibilityLabel("Arkadaş davet et")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .contentShape(Rectangle())
+        .frame(height: 56)
+        .background(Kagit.paper)
         .zIndex(2)
     }
 

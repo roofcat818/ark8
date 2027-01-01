@@ -690,7 +690,11 @@ struct ChatBackdrop: View {
 
     var body: some View {
         ZStack {
-            KozBackdrop()
+            if model.settings.theme.isLight {
+                Kagit.paper
+            } else {
+                KozBackdrop()
+            }
             if kind == "aurora" {
                 KODEAurora()
             } else if kind == "pattern" {

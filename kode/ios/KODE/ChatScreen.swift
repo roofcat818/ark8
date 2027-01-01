@@ -417,7 +417,7 @@ struct ChatScreen: View {
             composer
         }
         .frame(maxWidth: .infinity)
-        .background(Koz.surface)
+        .background(Kagit.paper)
         .kozChrome(.bottom)
         .chatPickerKeyboardSwap(
             showEmoji: $showDrawer,
@@ -469,73 +469,36 @@ struct ChatScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Button(action: leaveChat) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Koz.paper)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Sohbetler")
-            Button {
-                showPersonCard = true
-            } label: {
-                HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 36, isAnimated: !model.pausesAmbientMotion, showsOnlineDot: false)
-                        .allowsHitTesting(false)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(model.displayName(for: liveContact))
-                            .font(KozFont.display(16, relativeTo: .headline))
-                            .foregroundStyle(Koz.paper)
-                            .lineLimit(1)
-                        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
-                            Text("yazıyor…")
-                                .font(KozFont.body(12, relativeTo: .caption))
-                                .foregroundStyle(Koz.apricot)
-                                .lineLimit(1)
-                        } else if let track = headerNowPlaying {
-                            HStack(spacing: 4) {
-                                if SpotifyBrand.isSpotify(track) {
-                                    SpotifyIconMark(side: 12)
-                                } else {
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Koz.muted)
-                                }
-                                Text(SpotifyBrand.isSpotify(track) ? SpotifyBrand.metadata(track) : track.line.replacingOccurrences(of: "🎵 ", with: ""))
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                        } else {
-                            HStack(spacing: 5) {
-                                if headerShowsLastSeen {
-                                    KODEStatusGlyph(kind: .lastSeen, size: 11)
-                                }
-                                Text(headerNote)
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(model.displayName(for: liveContact)) profil kartı")
-            chatCallButton(icon: "phone.fill", label: "Sesli arama") { model.startCall(with: contact) }
-            chatCallButton(icon: "video.fill", label: "Görüntülü arama") {
+        KagitChatHeader(
+            name: model.displayName(for: liveContact),
+            status: headerStatusLine,
+            personID: liveContact.id,
+            character: AvatarPreset(rawValue: liveContact.avatarPreset)?.sparkCharacter,
+            onBack: leaveChat,
+            onPerson: { showPersonCard = true },
+            onCall: { model.startCall(with: contact) }
+        )
+        .contextMenu {
+            Button("Sesli arama") { model.startCall(with: contact) }
+            Button("Görüntülü arama") {
                 model.startCall(with: contact)
                 model.toggleCallCamera()
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
         .zIndex(2)
+    }
+
+    private var headerStatusLine: String {
+        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
+            return "yazıyor…"
+        }
+        if let track = headerNowPlaying {
+            return SpotifyBrand.isSpotify(track) ? SpotifyBrand.metadata(track) : track.line.replacingOccurrences(of: "🎵 ", with: "")
+        }
+        if let character = AvatarPreset(rawValue: liveContact.avatarPreset)?.sparkCharacter {
+            return "\(headerNote) · \(character.displayName)"
+        }
+        return headerNote
     }
 
     private func leaveChat() {
@@ -593,12 +556,8 @@ struct ChatScreen: View {
 
     private func timeDivider(_ date: Date) -> some View {
         Text(Self.dividerTime(date))
-            .font(KozFont.mono(10.5, weight: .medium))
-            .foregroundStyle(model.palette.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(model.palette.surface.opacity(0.7))
-            .clipShape(Capsule())
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Kagit.muted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
     }
@@ -858,94 +817,72 @@ struct ChatScreen: View {
             TelsizComposerBar(contact: contact, replyTo: replyTo?.id) {
                 replyTo = nil
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            KagitComposerShell {
                 composerField
-                sendButton
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
         }
         .padding(.top, 8)
         .foregroundStyle(model.palette.text)
     }
 
     private var composerField: some View {
-        let shape = Koz.fold(18, sharp: 6)
-        return HStack(spacing: 6) {
+        HStack(spacing: 6) {
             PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Koz.muted)
-                    .frame(width: 32, height: 36)
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
             }
             .accessibilityLabel("Medya ekle")
-            Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
-                Image(systemName: "face.smiling")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(showDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 36, height: 40)
-                    .contentShape(Rectangle())
+            KagitComposerIcon(systemName: "face.smiling", label: "Emoji", active: showDrawer) {
+                showDrawer.toggle(); showStickerDrawer = false; showGIF = false
             }
-            .accessibilityLabel("Emoji")
-            Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                Image(systemName: "seal")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 36, height: 40)
-                    .contentShape(Rectangle())
+            KagitComposerIcon(systemName: "seal", label: "Çıkartma", active: showStickerDrawer) {
+                showStickerDrawer.toggle(); showDrawer = false; showGIF = false
             }
-            .accessibilityLabel("Çıkartma")
             IsolatedChatTextField(
-                placeholder: "Mesaj yaz...",
+                placeholder: "Yaz, Ses İzi veya video not",
                 seed: model.chatDrafts[contact.id] ?? "",
                 bridge: draftBridge,
                 focused: $composerFocused,
                 disablePredictive: model.settings.disablePredictiveKeyboard,
                 onChange: handleDraftChange
             )
-            .font(KozFont.body(15))
-            Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
-                Text("GIF")
-                    .font(KozFont.mono(11, weight: .semibold))
-                    .foregroundStyle(showGIF ? Koz.apricot : Koz.paper)
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 36)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.layer))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
-                    .contentShape(Rectangle())
+            .font(.system(size: 14, weight: .medium))
+            KagitComposerIcon(text: "GIF", label: "GIF", active: showGIF) {
+                showGIF.toggle(); showDrawer = false; showStickerDrawer = false
             }
-            .fixedSize()
-            .accessibilityLabel("GIF")
-            Button { showVideoNote = true } label: {
-                Image(systemName: "video")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Koz.muted)
-                    .frame(width: 32, height: 36)
-                    .contentShape(Rectangle())
+            if composerEmpty && model.pendingFeedQuote == nil {
+                Button { showVideoNote = true } label: {
+                    Circle()
+                        .fill(Kagit.ink)
+                        .frame(width: 10, height: 10)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(radioGesture)
+                .accessibilityLabel("Video not")
+                .accessibilityHint("Basılı tutunca Ses İzi kaydı başlar")
+            } else {
+                sendButton
             }
-            .accessibilityLabel("Video not")
         }
-        .foregroundStyle(model.palette.text)
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .padding(.vertical, 6)
-        .background(shape.fill(Koz.surface))
-        .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
-        .contentShape(shape)
+        .foregroundStyle(Kagit.ink)
+        .contentShape(Rectangle())
         .onTapGesture { composerFocused = true }
     }
 
     private var sendButton: some View {
         let empty = composerEmpty && model.pendingFeedQuote == nil
-        let shape = Koz.fold(17, sharp: 6)
         return Button { sendDraft() } label: {
-            Image(systemName: "paperplane.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Koz.onEmber)
-                .frame(width: 48, height: 48)
-                .background(shape.fill(Koz.emberGradient))
+            Image(systemName: "arrow.up")
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(Kagit.sheet)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.ink))
                 .opacity(empty ? 0.5 : 1)
-                .contentShape(shape)
         }
         .buttonStyle(KODEPressButtonStyle())
         .disabled(empty)
@@ -1177,14 +1114,14 @@ struct VoiceNoteBubble: View {
                 Text(VoiceNoteFormat.durationLabel(message.duration))
                     .onAppear { model.resolveVoiceDuration(message) }
                     .font(KozFont.mono(11, weight: .medium))
-                    .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+                    .foregroundStyle(Kagit.ink)
                     .lineLimit(1)
                 Button {
                     model.cycleVoicePlaybackRate()
                 } label: {
                     Text(rateLabel)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+                        .foregroundStyle(Kagit.ink)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(tint.opacity(0.16))
@@ -1196,9 +1133,9 @@ struct VoiceNoteBubble: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(message.outgoing ? Koz.mineGradient : Koz.theirsGradient)
-        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-        .overlay(KODEBubbleShape(outgoing: message.outgoing).stroke(message.outgoing ? Color.clear : Koz.bubbleTheirsLine, lineWidth: 1))
+        .background(message.outgoing ? Kagit.meBubble : Kagit.sheet)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(message.outgoing ? Color.clear : Kagit.line, lineWidth: 1))
     }
 
     private var rateLabel: String {
