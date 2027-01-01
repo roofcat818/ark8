@@ -444,11 +444,9 @@ struct NotificationSettings: View {
                 KODEGroupedCard(title: "Arama ve akış") {
                     Toggle("Arama bildirimleri", isOn: bind(\.callNotifications)).padding(14)
                     KODEHairline()
-                    Toggle("Beğeni bildirimleri", isOn: bind(\.notifyLikes)).padding(14)
-                    KODEHairline()
                     Toggle("Bahsetme bildirimleri", isOn: bind(\.notifyMentions)).padding(14)
                 }
-                settingsFooter("Beğeniler Bildirimler kutusuna düşer. Yanıtlar özel mesaj olarak gelir.")
+                settingsFooter("Yanıtlar özel mesaj olarak gelir.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)

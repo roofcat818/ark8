@@ -1608,75 +1608,6 @@ extension AppModel {
         toast = "Silindi"
     }
 
-    func likeFeed(_ item: KodeFeedItem) {
-        sparkFeed(item)
-    }
-
-    func sparkStory(_ item: KodeFeedItem) {
-        sparkFeed(item)
-    }
-
-    private func feedKey(for authorID: String) -> Data? {
-        if WorldStories.isOwnStory(authorID: authorID, ownIdentity: kodeID) {
-            return localFeedKey()
-        }
-        if let direct = feedKeys[authorID] { return direct }
-        let norm = FeedReactionMath.normalizedID(authorID)
-        return feedKeys.first(where: { FeedReactionMath.normalizedID($0.key) == norm })?.value
-    }
-
-    func sparkFeed(_ item: KodeFeedItem) {
-        guard let idx = feedItems.firstIndex(where: { $0.id == item.id }) else { return }
-        let live = feedItems[idx]
-        guard WorldStories.canSpark(authorID: live.authorID, ownIdentity: kodeID, sparkedByMe: live.liked) else { return }
-        let previousLiked = live.liked
-        let previousCount = live.likeCount
-        feedItems[idx].liked = true
-        feedItems[idx].likeCount = max(1, (live.likeCount ?? 0) + 1)
-        haptics.softTick()
-        playSparkCollect(messageID: "spark-\(item.id)", credit: false)
-        persist()
-        Task {
-            var result = await putFeedReact(parent: item.id, text: "spark")
-            if !result.ok,
-               result.code != "duplicate_spark",
-               result.code != "self_spark",
-               result.code != "spark_locked",
-               result.code != "feed_missing",
-               result.code != "feed_expired",
-               result.code != "missing_key" {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                result = await putFeedReact(parent: item.id, text: "spark")
-            }
-            if result.ok || result.code == "duplicate_spark" {
-                if live.kind == "story" {
-                    notifyFeedAuthor(live, kind: "spark", text: "hikâyene Spark gönderdi")
-                    sendStoryCard(live, body: "Hikâyene Spark gönderdi ✨", spark: true)
-                } else {
-                    notifyFeedAuthor(live, kind: "spark", text: "gönderine Spark gönderdi")
-                }
-                await refreshFeedReactions(live)
-                await refreshSparkCount()
-                return
-            }
-            if let i = feedItems.firstIndex(where: { $0.id == item.id }) {
-                feedItems[i].liked = previousLiked
-                feedItems[i].likeCount = previousCount
-                persist()
-            }
-            switch result.code {
-            case "self_spark":
-                toast = "Kendi gönderine Spark gönderemezsin"
-            case "feed_missing", "feed_expired":
-                toast = "Bu gönderinin süresi dolmuş"
-            case "missing_key":
-                toast = "Gönderi anahtarı yenileniyor, biraz sonra tekrar dene"
-            default:
-                toast = "Spark gönderilemedi, yeniden dene"
-            }
-        }
-    }
-
     func messageAuthor(about item: KodeFeedItem) {
         let normAuthor = FeedReactionMath.normalizedID(item.authorID)
         let contact = contacts.first(where: { FeedReactionMath.normalizedID($0.id) == normAuthor })
@@ -3016,7 +2947,7 @@ extension AppModel {
     }
 
     private func recordActivity(_ notice: FeedActivityNotice, from contact: Contact) {
-        if notice.kind == "like", !settings.notifyLikes { return }
+        if notice.kind == "like" { return }
         let id = "\(notice.kind)-\(notice.postID)-\(contact.id)-\(notice.text)"
         if feedActivity.contains(where: { $0.id == id }) { return }
         feedActivity.insert(
