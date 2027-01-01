@@ -181,6 +181,7 @@ extension AppModel {
         profile.setupComplete = true
         profile.presence = .online
         profile.avatarPreset = .mistik
+        profile.mistikFrameStyle = SparkFrameStyle.mistikPrismatic.rawValue
         profile.notes = ["Akşam buradayım", "", ""]
         profile.selectedNoteIndex = 0
         applyLocalNowPlaying(NowPlayingTrack(title: "Gece", artist: "", source: "manual", url: ""))
@@ -206,14 +207,20 @@ extension AppModel {
             )
             contact.friendship = "friends"
             contact.avatarPreset = preset.rawValue
+            contact.avatarFrame = preset.sparkCharacter?.defaultFrameStyle.rawValue
             contact.presence = online ? .online : .offline
             return contact
         }
-        let ece = peer("KODE-KAGIT-ECE", "Ece", .pera, online: true)
-        let lara = peer("KODE-KAGIT-LARA", "Lara", .lop, online: true)
-        let mert = peer("KODE-KAGIT-MERT", "Mert", .sakal, online: false)
-        let can = peer("KODE-KAGIT-CAN", "Can", .minder, online: false)
+        var ece = peer("KODE-KAGIT-ECE", "Ece", .pera, online: true)
+        ece.avatarFrame = SparkFrameStyle.peraSwing.rawValue
+        var lara = peer("KODE-KAGIT-LARA", "Lara", .lop, online: true)
+        lara.avatarFrame = SparkFrameStyle.lopZigzag.rawValue
+        var mert = peer("KODE-KAGIT-MERT", "Mert", .sakal, online: false)
+        mert.avatarFrame = SparkFrameStyle.sakalCoffee.rawValue
+        var can = peer("KODE-KAGIT-CAN", "Can", .minder, online: false)
+        can.avatarFrame = SparkFrameStyle.minderWave.rawValue
         var arda = peer("KODE-KAGIT-ARDA", "Arda", .duman, online: false)
+        arda.avatarFrame = SparkFrameStyle.dumanSmoke.rawValue
         arda.chatHidden = true
         contacts = [ece, lara, mert, can, arda]
 
@@ -313,6 +320,33 @@ extension AppModel {
             case "sen": selectedTab = 4
             default: selectedTab = 0
             }
+        } else {
+            selectedTab = 0
+        }
+        persist()
+    }
+
+    /// Sahne sekmesine ilk giriş çekimi. Karakter yok; ui-16 atlanır.
+    func ensureKagitFirstSahneVisit() {
+        onboarded = true
+        locked = false
+        settings.theme = .paper
+        settings.demoMode = true
+        KODETheme.shared.apply(.paper)
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        profile.presence = .online
+        profile.avatarPreset = .classicOne
+        profile.frontFace = ProfileFace.photo.rawValue
+        settings.biometricLock = false
+        settings.pinLock = false
+        locked = false
+        UserDefaults.standard.set(true, forKey: "kode.guide.seen")
+        UserDefaults.standard.removeObject(forKey: AppModel.sahneFirstOpenOwnedKey)
+        ownedSparkItems = []
+        UserDefaults.standard.set([String](), forKey: "kode.ownedSparkItems")
+        if ProcessInfo.processInfo.arguments.contains("-KODEKagitTab=sahne") {
+            selectedTab = 2
         } else {
             selectedTab = 0
         }

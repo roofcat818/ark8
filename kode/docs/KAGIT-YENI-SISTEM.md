@@ -27,11 +27,12 @@ Seçilen yön **A — Sahne**. B Mozaik ve C Bağ seçilmedi.
 
 Herkes bir Spark karakteri seçer ve uygulamada o karakter olarak görünür. Karakterler: Mıstık, Pera, Duman, Löp ve sahip olunan diğer yüzler. Çember, arkadaş grubudur. Örnek ad: Kod Ekibi. Çember, Canlı Masa değildir.
 
-1. İlk açılış: karakter seçilir. “Sahneyi aç” kişinin köşesini kurar.
-2. Sahne sekmesi Spark sekmesinin yerini alır. Üstte arkadaşların yuvarlak karakterleri durur. Kaydırınca sahne büyür. Satır örneği: “Pera yeni poz açtı, bugün sahnesinde 3 iz var.”
-3. Sahne ziyareti: karakter ortada, başkalarının bıraktığı notlar altta. **İz bırak** o sahneye herkese açık not bırakır. **Yaz** özel mesajdır. Altta o kişinin Alan’ına geçiş vardır.
-4. İz, gönderi ve beğeninin yerini alır. Kişi kendi karakterinin bir pozunu seçer ve bir cümle yazar. İz o sahnede kalır, grup görür.
-5. Çember ekranı: ortada sen, çevrede arkadaşlar. Altta yapılacaklar: “Lara ilk sahnesini açtı, karşıla”, “Ece’nin sahnesine 3 iz geldi, bak”, “Arda 2 gündür uğramadı, iz bırak”. Görevler karşılamayı ve ziyareti ödüllendirir. Mağaza, stüdyo ve görevler Sahne’nin altındadır.
+1. İlk açılış `ui-16` tanıtımıdır: Sohbet, Alan, Arama. Karakter seçimi bu ekranda yoktur.
+2. Karakter seçimi ve “Sahneyi aç” Sahne sekmesine ilk girişte olur. “Sahneyi aç” kişinin köşesini kurar. Sonraki Sahne ziyaretlerinde seçim tekrarlanmaz.
+3. Sahne sekmesi Spark sekmesinin yerini alır. Üstte arkadaşların yuvarlak karakterleri durur. Kaydırınca sahne büyür. Satır örneği: “Pera yeni poz açtı, bugün sahnesinde 3 iz var.”
+4. Sahne ziyareti: karakter ortada, başkalarının bıraktığı notlar altta. **İz bırak** o sahneye herkese açık not bırakır. **Yaz** özel mesajdır. Altta o kişinin Alan’ına geçiş vardır.
+5. İz, gönderi ve beğeninin yerini alır. Kişi kendi karakterinin bir pozunu seçer ve bir cümle yazar. İz o sahnede kalır, grup görür.
+6. Çember ekranı: ortada sen, çevrede arkadaşlar. Altta yapılacaklar: “Lara ilk sahnesini açtı, karşıla”, “Ece’nin sahnesine 3 iz geldi, bak”, “Arda 2 gündür uğramadı, iz bırak”. Görevler karşılamayı ve ziyareti ödüllendirir. Mağaza, stüdyo ve görevler Sahne’nin altındadır.
 
 Mağaza yalnız satın alır: Spark bakiyesi, istek listesi, Nadir / Özel / Karakter filtreleri, uygulamadaki gerçek fiyatlar. Stüdyo yalnız sahip olunanı giydirir. Stüdyo iki kiptir:
 
@@ -41,6 +42,8 @@ Mağaza yalnız satın alır: Spark bakiyesi, istek listesi, Nadir / Özel / Kar
 Emekli çerçeveler ve Duman Canavar görünmez.
 
 Profil kartı giyilen kapak, poz, çerçeve ve seviyeyi gösterir. Ad, KODE adı, durum ve kısa not durur. Sohbet yüzünden, Alan üyesinden ve Sahne yüzünden açılır. Düğmeler: Mesaj, Ara, Sahne.
+
+Avatar görünen her yerde mevcut Spark çerçevesi, mevcut ölçü ve oranıyla durur: Sahne yüz rayı ve sahne kartı, sohbet listesi, Alan üye yüzleri, profil kartı, gelen arama. Çerçeve yeniden çizilmez, boyanmaz, kırpılmaz. Sen kahramanı `ui-07`deki gibi çerçevesizdir: 112 pt daire, 3 pt `#F3EADC` kenar.
 
 Alan ayarlarında Alan kapağı ve Alan fotoğrafı üstte büyük durur. Dokununca doğrudan değişir. Ayrı bir değiştir düğmesi yoktur.
 
@@ -107,7 +110,7 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-04 Alan evi | kâğıt maket | Bu aşamanın Alan evi |
 | ui-05 Alan odası | kâğıt maket | Sonraki aşama |
 | ui-06 Arama | kâğıt maket | Sonraki aşama |
-| ui-07 Sen | kâğıt maket | Bu aşamanın Sen evi |
+| ui-07 Sen | kâğıt maket | Bu aşamanın Sen evi. Kahraman çerçevesiz kalır |
 | ui-08 Sahne | kâğıt maket | Bu aşamanın Sahne evi |
 | ui-09 Mağaza | kâğıt maket | Yalnız satın alır |
 | ui-10 Paket | kâğıt maket | |
@@ -116,7 +119,7 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-13 Hazır paket ve karıştır | kâğıt maket | |
 | ui-14 Profil kartı | kâğıt maket | Mesaj, Ara, Sahne |
 | ui-15 Giriş | kâğıt maket | |
-| ui-16 İlk açılış tanıtımı | kâğıt maket | Sahne ve çemberi anlatmıyor; açık karar |
+| ui-16 İlk açılış tanıtımı | kâğıt maket | İlk açılış budur: Sohbet, Alan, Arama. Karakter seçimi burada yoktur |
 | ui-17 Kilit | kâğıt maket | |
 | ui-18 / ui-18b Gelen arama | kâğıt maket | ui-18b giyimli mini kart |
 | ui-19 Kişiler | kâğıt maket | |
@@ -145,13 +148,15 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | Vizyon 07 iz bırak | yalnız eski vizyon | Kâğıt karşılığı ui-35 |
 | Vizyon 08 çember | yalnız eski vizyon | Kâğıt karşılığı ui-33 |
 | Vizyon 09 görev ve mağaza | yalnız eski vizyon | Kâğıt karşılığı ui-25 ve ui-09 |
-| Sahne ilk açılış, kâğıt dilinde | çizilmedi | Vizyon 04 eski dilde. Bu aşamada Sahne evi, karakter yoksa aynı seçimi kâğıt kalıbıyla gösterir |
+| Sahne ilk açılış, kâğıt dilinde | çizilmedi | Vizyon 04 eski dilde. Sahne sekmesine ilk girişte, karakter yoksa aynı seçim kâğıt kalıbıyla görünür |
 
 ## Bu aşama
 
 Yapılan: belge, krom, dört sekme evi, ui-01 önizlemesi, emekli girişlerin kalkması.
 
-Sahne evi ui-08 yerleşimindedir. Yüz rayı kaydırınca sahne değişir. Karakter yoksa ilk açılış seçimi görünür; kâğıt maketi olmadığı için vizyon 04’ün kâğıt kalıbıdır.
+İlk açılış `ui-16` tanıtımıdır. Karakter seçimi uygulama açılışında durmaz.
+
+Sahne evi ui-08 yerleşimindedir. Yüz rayı kaydırınca sahne değişir. Sahne sekmesine ilk girişte karakter yoksa seçim görünür; kâğıt maketi olmadığı için vizyon 04’ün kâğıt kalıbıdır. “Sahneyi aç” köşeyi kurar.
 
 Yapılmayan: sohbet içi, Alan odası, mağaza, stüdyo, çember, ziyaret, iz bırakma, Masa’nın yeni yerleşimi. Sahne evindeki İz bırak ve Yaz düğmeleri durur. İz bırak tam ekranı sonraki aşamadadır. Yaz, o kişi bir sohbetse mevcut sohbeti açar.
 
@@ -159,20 +164,20 @@ Sahne evi örnek sahne verisini `-KODEKagitSahneSample` veya kabul çekimi `-KOD
 
 ## Aşama sırası
 
-1. Belge, krom, dört ev, emekli girişler. Bu aşama. Sahne evi ui-08 ve ilk açılış seçimi.
+1. Belge, krom, dört ev, emekli girişler. Bu aşama. Sahne evi ui-08. Karakter seçimi Sahne sekmesine ilk giriştedir.
 2. Sohbet içi, boş sohbet, kişiler, aramalar, grup. `ui-03`, `ui-19`–`ui-22`, `ui-26`, `ui-27`, `ui-29`, `ui-30`.
 3. Alan odası, ayarlar, Masa. `ui-05`, `ui-23`, `ui-31`, `ui-32`. Masa üstte çember, altta sohbet.
 4. Arama ve gelen arama. `ui-06`, `ui-18b`.
-5. Sahne çemberi, ziyaret, iz, ilk açılışın tam ekranı. `ui-33`, `ui-34`, `ui-35`. Sunucu bu aşamada gerekir.
+5. Sahne çemberi, ziyaret, iz, Sahne ilk giriş seçiminin tam ekranı. `ui-33`, `ui-34`, `ui-35`. Sunucu bu aşamada gerekir.
 6. Görevler. `ui-25`.
 7. Mağaza ve paket. `ui-09`, `ui-10`.
 8. Stüdyo ve profil kartı. `ui-11`–`ui-14`.
-9. Giriş, tanıtım, kilit. `ui-15`–`ui-17`. Tanıtımın Sahne’yi anlatıp anlatmayacağı ayrı karardır.
+9. Giriş, tanıtım, kilit. `ui-15`–`ui-17`. Tanıtım `ui-16` olarak kalır: Sohbet, Alan, Arama.
 
 ## Açık sorular
 
 - Hikâye davet kartı Alan davetinin hikâye yoluydı. Hikâye emekli. Davet kartının yeni yeri karar bekler.
-- `ui-16` hâlâ Sohbet, Alan, Arama anlatır. İlk koşunun “önce sahneni seç” olup olmadığı karar bekler.
+- Kapandı: ilk açılış `ui-16` tanıtımıdır (Sohbet, Alan, Arama). Karakter seçimi ve “Sahneyi aç” Sahne sekmesine ilk girişte olur.
 - Atlas notu: sistem arkadaşlığı kuruyor; kimin ne oynadığı ve birlikte oynama bağı zayıf. Bu belge oyun özelliği uydurmaz.
 - Beğeniyle gelen Spark’ın kesilip kesilmeyeceği sunucu kararıdır. Arayüz beğeniyi göstermez.
 - `ui-34` ziyaret maketinde Alan düğmesi yok. Sahip kararı: ziyaret ekranının altında o kişinin Alan’ına geçiş durur. Çizim ile karar ayrışıyor.

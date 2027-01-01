@@ -1791,6 +1791,7 @@ extension AppModel {
                 serverOwned: inventory.owned,
                 catalogIDs: inventory.catalog.map(\.id)
             )
+            restoreSahneFirstOpenOwned()
             UserDefaults.standard.set(Array(ownedSparkItems).sorted(), forKey: "kode.ownedSparkItems")
             if let required = profile.avatarPreset.requiredStoreItemID, !ownedSparkItems.contains(required) {
                 profile.avatarPreset = .classicOne

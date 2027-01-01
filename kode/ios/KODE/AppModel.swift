@@ -656,6 +656,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }.filter { deletedMessageTombstones[$0.id] == nil }
         calls = snap.calls
         profile = snap.profile
+        restoreSahneFirstOpenOwned()
         retireWithdrawnSparkAvatar()
         retireGeceAvatar()
         settings = snap.settings

@@ -188,12 +188,16 @@ struct KODEApp: App {
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Preview")
                         || ProcessInfo.processInfo.arguments.contains("-KODEThemePaper")
-                        || ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs") {
+                        || ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs")
+                        || ProcessInfo.processInfo.arguments.contains("-KODEKagitFirstSahne") {
                         model.settings.theme = .paper
                         KODETheme.shared.apply(.paper)
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs") {
                         model.ensureKagitHomeDemo()
+                    }
+                    if ProcessInfo.processInfo.arguments.contains("-KODEKagitFirstSahne") {
+                        model.ensureKagitFirstSahneVisit()
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")

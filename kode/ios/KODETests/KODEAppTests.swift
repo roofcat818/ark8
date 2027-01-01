@@ -690,6 +690,23 @@ final class KODEAppTests: XCTestCase {
     }
 
     @MainActor
+    func testSahneCornerOpensOnFirstSahneVisitNotAtAccountSetup() {
+        let model = AppModel()
+        model.completeOnboarding()
+        XCTAssertNil(model.activeSparkCharacter)
+        XCTAssertEqual(model.profile.avatarPreset, .classicOne)
+        model.openSahneCorner(.pera)
+        XCTAssertEqual(model.activeSparkCharacter, .pera)
+        XCTAssertTrue(model.ownsSparkCharacter(.pera))
+        model.ownedSparkItems.remove(SparkCharacterID.pera.storeItemID)
+        XCTAssertNil(model.activeSparkCharacter)
+        model.restoreSahneFirstOpenOwned()
+        XCTAssertTrue(model.ownsSparkCharacter(.pera))
+        XCTAssertEqual(model.activeSparkCharacter, .pera)
+        UserDefaults.standard.removeObject(forKey: AppModel.sahneFirstOpenOwnedKey)
+    }
+
+    @MainActor
     func testOldDecoyPINDoesNotWipeOrUnlock() {
         let model = AppModel()
         model.setPIN("1357")

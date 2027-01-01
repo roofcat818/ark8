@@ -28,22 +28,59 @@ enum KagitFace {
     }
 }
 
-struct KagitCharacterFace: View {
+/// Mevcut Spark çerçevesi. `avatarSize` delik ölçüsüdür; tuval `SparkFrameMetrics` ile büyür.
+/// Maket halkası veya yeni çerçeve çizilmez. Emekli çerçeve `resolved` ile canlı varsayılana döner.
+struct KagitPersonFace: View {
+    @EnvironmentObject var model: AppModel
+    var personID: String?
+    var name: String
     var character: SparkCharacterID?
-    var size: CGFloat
-    var ring: Color = Kagit.gold
+    var avatarSize: CGFloat
+    var showsLevel: Bool = false
 
     var body: some View {
-        ZStack {
-            Circle().fill(Kagit.well)
-            Image(KagitFace.asset(for: character))
-                .resizable()
-                .scaledToFit()
-                .padding(size * 0.06)
+        Group {
+            if let character {
+                SparkCharacterBadge(
+                    character: character,
+                    size: avatarSize,
+                    animated: false,
+                    frameStyle: resolvedFrame(for: character),
+                    showsSavedScene: personID == nil || personID == model.kodeID,
+                    ozelPose: model.avatarPose(for: character, personID: personID, name: name),
+                    level: showsLevel ? model.questState.level : nil
+                )
+            } else if showsLevel {
+                BasicProfileFrameAvatar(
+                    assetName: "profile_basic",
+                    size: avatarSize,
+                    level: model.questState.level,
+                    animated: false
+                ) {
+                    Circle().fill(Kagit.well)
+                }
+            } else {
+                let canvas = SparkFrameMetrics.canvasSide(avatar: avatarSize)
+                let hole = canvas * 0.619 * 1.02
+                ZStack {
+                    Circle()
+                        .fill(Kagit.well)
+                        .frame(width: hole, height: hole)
+                    Image("profile_basic")
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: canvas, height: canvas)
+                }
+                .frame(width: canvas, height: canvas)
+            }
         }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(ring, lineWidth: 2))
+        .accessibilityLabel(name)
+    }
+
+    private func resolvedFrame(for character: SparkCharacterID) -> SparkFrameStyle {
+        let raw = model.avatarFrame(personID: personID, name: name)
+        return SparkFrameStyle.resolved(raw, for: character)
     }
 }
 
@@ -307,7 +344,8 @@ struct KagitSohbetHomeView: View {
                     preview: groupPreview(group),
                     time: kagitClock(model.messages(for: "g:\(group.id)").last?.createdAt),
                     unread: model.unreadCount(for: "g:\(group.id)"),
-                    character: .duman,
+                    personID: groupFaceID(group),
+                    character: groupFaceCharacter(group),
                     online: false
                 )
             }
@@ -319,6 +357,7 @@ struct KagitSohbetHomeView: View {
                     preview: contactPreview(contact),
                     time: kagitClock(model.messages(for: contact.id).last?.createdAt),
                     unread: model.unreadCount(for: contact.id),
+                    personID: contact.id,
                     character: AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter,
                     online: contact.displayedPresence == .online
                 )
@@ -341,6 +380,7 @@ struct KagitSohbetHomeView: View {
                 preview: "Görevler ve Spark",
                 time: "",
                 unread: 0,
+                personID: nil,
                 character: .mistik,
                 online: false
             )
@@ -349,10 +389,16 @@ struct KagitSohbetHomeView: View {
         .accessibilityLabel(SparkHelper.botName)
     }
 
-    private func chatRow(title: String, preview: String, time: String, unread: Int, character: SparkCharacterID?, online: Bool) -> some View {
+    private func chatRow(title: String, preview: String, time: String, unread: Int, personID: String?, character: SparkCharacterID?, online: Bool) -> some View {
         HStack(spacing: 12) {
-            ZStack(alignment: .bottomTrailing) {
-                KagitCharacterFace(character: character, size: 52, ring: Kagit.line)
+            ZStack(alignment: .topTrailing) {
+                KagitPersonFace(
+                    personID: personID,
+                    name: title,
+                    character: character,
+                    avatarSize: 52,
+                    showsLevel: personID == model.kodeID
+                )
                 if online {
                     Circle()
                         .fill(Kagit.online)
@@ -412,6 +458,18 @@ struct KagitSohbetHomeView: View {
             return ChatPreview.label(for: last)
         }
         return contact.statusText
+    }
+
+    private func groupFaceID(_ group: KodeGroup) -> String? {
+        group.members.first(where: { member in
+            model.contacts.contains(where: { $0.id == member.id })
+        })?.id
+    }
+
+    private func groupFaceCharacter(_ group: KodeGroup) -> SparkCharacterID? {
+        guard let id = groupFaceID(group),
+              let contact = model.contacts.first(where: { $0.id == id }) else { return .duman }
+        return AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter ?? .duman
     }
 
     private func groupPreview(_ group: KodeGroup) -> String {
@@ -636,7 +694,13 @@ struct KagitAlanHomeView: View {
                 let character = member.id == model.kodeID
                     ? model.activeSparkCharacter
                     : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
-                KagitCharacterFace(character: character, size: 36, ring: Kagit.line)
+                KagitPersonFace(
+                    personID: member.id,
+                    name: member.displayName,
+                    character: character,
+                    avatarSize: 36,
+                    showsLevel: member.id == model.kodeID
+                )
             }
         }
         .padding(.top, 4)
@@ -695,6 +759,7 @@ struct KagitSahneStage: Identifiable {
     var circleName: String
     var line: String
     var contactID: String?
+    var personID: String?
 }
 
 struct KagitSahneHomeView: View {
@@ -769,16 +834,19 @@ struct KagitSahneHomeView: View {
                             selectedIndex = index
                         } label: {
                             VStack(spacing: 4) {
-                                KagitCharacterFace(
+                                KagitPersonFace(
+                                    personID: item.personID,
+                                    name: item.personName,
                                     character: item.character,
-                                    size: 52,
-                                    ring: index == selectedIndex ? Kagit.gold : Kagit.line
+                                    avatarSize: 52,
+                                    showsLevel: item.personID == model.kodeID
                                 )
+                                .opacity(index == selectedIndex ? 1 : 0.92)
                                 Text(item.personName)
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(Kagit.ink)
                             }
-                            .frame(width: 60)
+                            .frame(width: SparkFrameMetrics.canvasSide(avatar: 52) + 8)
                         }
                         .buttonStyle(.plain)
                     }
@@ -849,13 +917,16 @@ struct KagitSahneHomeView: View {
                     .frame(width: 170, alignment: .leading)
             }
             .padding(16)
-            Image(KagitFace.heroAsset(for: stage.character))
-                .resizable()
-                .scaledToFit()
-                .frame(width: 168, height: 168)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 4)
-                .padding(.bottom, 8)
+            KagitPersonFace(
+                personID: stage.personID,
+                name: stage.personName,
+                character: stage.character,
+                avatarSize: 124,
+                showsLevel: stage.personID == model.kodeID
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .padding(.trailing, 8)
+            .padding(.bottom, 8)
         }
         .frame(height: 292)
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -881,7 +952,8 @@ struct KagitSahneHomeView: View {
         .buttonStyle(.plain)
     }
 
-    /// Karakter yokken Sahne evi. Kâğıt maket yok; vizyon 04’ün kâğıt kalıbı.
+    /// Sahne sekmesine ilk giriş. Uygulama açılışı ui-16 tanıtımıdır; seçim burada olur.
+    /// Kâğıt maket yok; vizyon 04’ün kâğıt kalıbı.
     private var firstOpen: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sahneni seç")
@@ -896,10 +968,13 @@ struct KagitSahneHomeView: View {
                         picked = character
                     } label: {
                         VStack(spacing: 8) {
-                            Image(KagitFace.heroAsset(for: character))
-                                .resizable()
-                                .scaledToFit()
-                                .frame(height: 88)
+                            KagitPersonFace(
+                                personID: nil,
+                                name: character.displayName,
+                                character: character,
+                                avatarSize: 72,
+                                showsLevel: false
+                            )
                             Text(character.displayName)
                                 .font(.system(size: 14, weight: .bold))
                                 .foregroundStyle(Kagit.ink)
@@ -921,25 +996,27 @@ struct KagitSahneHomeView: View {
                 openStage()
             }
             .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 48, radius: 16))
+            .accessibilityIdentifier("sahne.open")
         }
         .padding(18)
         .padding(.bottom, KODEChromeMetrics.tabBarClearance)
+        .accessibilityIdentifier("sahne.firstOpen")
     }
 
     private var sampleStages: [KagitSahneStage] {
         [
-            KagitSahneStage(id: "sen", personName: "Sen", character: model.activeSparkCharacter ?? .mistik, circleName: "Kod Ekibi", line: "Kaydırarak sonraki sahneye geç.", contactID: nil),
-            KagitSahneStage(id: "ece", personName: "Ece", character: .pera, circleName: "Kod Ekibi", line: "Pera yeni poz açtı, bugün sahnesinde 3 iz var.", contactID: contactID(named: "Ece")),
-            KagitSahneStage(id: "arda", personName: "Arda", character: .duman, circleName: "Kod Ekibi", line: "Bugün sahnesinde iz yok.", contactID: contactID(named: "Arda")),
-            KagitSahneStage(id: "lara", personName: "Lara", character: .lop, circleName: "Kod Ekibi", line: "Lara ilk sahnesini açtı.", contactID: contactID(named: "Lara")),
-            KagitSahneStage(id: "mert", personName: "Mert", character: .sakal, circleName: "Kod Ekibi", line: "Kaydırarak sonraki sahneye geç.", contactID: contactID(named: "Mert"))
+            KagitSahneStage(id: "sen", personName: "Sen", character: model.activeSparkCharacter ?? .mistik, circleName: "Kod Ekibi", line: "Kaydırarak sonraki sahneye geç.", contactID: nil, personID: model.kodeID),
+            KagitSahneStage(id: "ece", personName: "Ece", character: .pera, circleName: "Kod Ekibi", line: "Pera yeni poz açtı, bugün sahnesinde 3 iz var.", contactID: contactID(named: "Ece"), personID: contactID(named: "Ece")),
+            KagitSahneStage(id: "arda", personName: "Arda", character: .duman, circleName: "Kod Ekibi", line: "Bugün sahnesinde iz yok.", contactID: contactID(named: "Arda"), personID: contactID(named: "Arda")),
+            KagitSahneStage(id: "lara", personName: "Lara", character: .lop, circleName: "Kod Ekibi", line: "Lara ilk sahnesini açtı.", contactID: contactID(named: "Lara"), personID: contactID(named: "Lara")),
+            KagitSahneStage(id: "mert", personName: "Mert", character: .sakal, circleName: "Kod Ekibi", line: "Kaydırarak sonraki sahneye geç.", contactID: contactID(named: "Mert"), personID: contactID(named: "Mert"))
         ]
     }
 
     private var liveStages: [KagitSahneStage] {
         var rows: [KagitSahneStage] = []
         if let mine = model.activeSparkCharacter {
-            rows.append(KagitSahneStage(id: "sen", personName: "Sen", character: mine, circleName: model.alanlar.first?.name ?? "Çember", line: "Kendi sahnen.", contactID: nil))
+            rows.append(KagitSahneStage(id: "sen", personName: "Sen", character: mine, circleName: model.alanlar.first?.name ?? "Çember", line: "Kendi sahnen.", contactID: nil, personID: model.kodeID))
         }
         for contact in model.activeContacts {
             let character = AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter ?? .mistik
@@ -949,7 +1026,8 @@ struct KagitSahneHomeView: View {
                 character: character,
                 circleName: model.alanlar.first?.name ?? "Çember",
                 line: "Sahnesine bak. Kaydırarak sonraki sahneye geç.",
-                contactID: contact.id
+                contactID: contact.id,
+                personID: contact.id
             ))
         }
         return rows
@@ -985,23 +1063,7 @@ struct KagitSahneHomeView: View {
     }
 
     private func openStage() {
-        guard model.ownsSparkCharacter(picked) else {
-            studio = false
-            showStore = true
-            model.toast = "Önce bu yüzü Mağaza’dan al"
-            return
-        }
-        model.updateProfile { profile in
-            switch picked {
-            case .mistik: profile.avatarPreset = .mistik
-            case .duman: profile.avatarPreset = .duman
-            case .pera: profile.avatarPreset = .pera
-            case .kaptan: profile.avatarPreset = .kaptan
-            case .lop: profile.avatarPreset = .lop
-            case .minder: profile.avatarPreset = .minder
-            case .sakal: profile.avatarPreset = .sakal
-            }
-        }
+        model.openSahneCorner(picked)
     }
 }
 
@@ -1059,6 +1121,7 @@ struct KagitSenHomeView: View {
         }
     }
 
+    /// ui-07 kahramanı çerçevesizdir. Çerçeve avatarlarda durur, bu dairede durmaz.
     private var hero: some View {
         ZStack(alignment: .bottom) {
             LinearGradient(colors: [Kagit.profileTop, Kagit.ink], startPoint: .top, endPoint: .bottom)
