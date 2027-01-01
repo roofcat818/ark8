@@ -892,6 +892,9 @@ struct KagitAlanHomeView: View {
     @State private var iconPickerItem: PhotosPickerItem?
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var coverCropItem: AlanCoverCropItem?
+    @State private var inviteAlan: KodeAlan?
+    @State private var profileMember: GroupMember?
+    @State private var pendingKick: GroupMember?
 
     private var alan: KodeAlan? {
         if let id = model.lastVisitedAlanID, let match = model.alanlar.first(where: { $0.id == id }) {
@@ -951,6 +954,13 @@ struct KagitAlanHomeView: View {
             }
             Button("Vazgeç", role: .cancel) {}
         }
+        .sheet(item: $inviteAlan) { alan in
+            KozAlanInviteView(alan: alan)
+                .environmentObject(model)
+        }
+        .sheet(item: $profileMember) { member in
+            alanMemberCard(member)
+        }
     }
 
     private func filled(_ alan: KodeAlan) -> some View {
@@ -967,9 +977,8 @@ struct KagitAlanHomeView: View {
                     ForEach(alan.rooms.filter(\.isVoice)) { room in
                         roomRow(alan: alan, room: room, detail: voiceDetail(room))
                     }
-                    section("ÜYELER")
+                    membersHeader(alan)
                     memberFaces(alan)
-                    alanTools
                 }
                 .padding(.horizontal, KagitSpace.gutter)
                 .padding(.top, 18)
@@ -984,7 +993,7 @@ struct KagitAlanHomeView: View {
     private func cover(_ alan: KodeAlan) -> some View {
         let admin = alan.canAdminister(model.kodeID)
         let coverImage = alanCoverImage(alan)
-        return ZStack(alignment: .bottomLeading) {
+        return ZStack(alignment: .topTrailing) {
             Button {
                 if admin {
                     showCoverPicker = true
@@ -1035,31 +1044,48 @@ struct KagitAlanHomeView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Alan ayarları")
                 Spacer()
-                Button(action: onOpenAlanlar) {
-                    HStack(spacing: 4) {
-                        Text("Alanlar")
-                            .font(.system(size: 12, weight: .bold))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundStyle(Kagit.sheet)
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
-                    .background(Kagit.ink.opacity(0.28))
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("alan.switcher")
-                .accessibilityLabel("Alanlar")
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            alanlarCoverButton
+                .padding(.top, alanHomeStatusInset + 8)
+                .padding(.trailing, 18)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 196)
         .clipped()
         .accessibilityElement(children: .contain)
+    }
+
+    private var alanHomeStatusInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+        return window?.safeAreaInsets.top ?? 47
+    }
+
+    /// Kapak üstünde okunur kalsın diye dolu kâğıt hap. Çip yüksekliği 32 pt.
+    private var alanlarCoverButton: some View {
+        Button(action: onOpenAlanlar) {
+            HStack(spacing: 4) {
+                Text("Alanlar")
+                    .font(KagitFont.chip)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(Kagit.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(Kagit.sheet)
+            .overlay(
+                RoundedRectangle(cornerRadius: KagitRadius.pill, style: .continuous)
+                    .stroke(Kagit.line, lineWidth: KagitStroke.line)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: KagitRadius.pill, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("alan.switcher")
+        .accessibilityLabel("Alanlar")
     }
 
     private func alanCoverImage(_ alan: KodeAlan) -> UIImage? {
@@ -1202,12 +1228,6 @@ struct KagitAlanHomeView: View {
         return ""
     }
 
-    private func visibleMembers(_ alan: KodeAlan) -> [GroupMember] {
-        alan.members.filter { member in
-            member.id == model.kodeID || model.contacts.contains(where: { $0.id == member.id })
-        }
-    }
-
     private func voiceDetail(_ room: KodeAlanRoom) -> String {
         let sample = ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs")
         if sample, room.name == "Gece odası" { return "4 kişi" }
@@ -1215,37 +1235,94 @@ struct KagitAlanHomeView: View {
         return "Masa"
     }
 
+    private func membersHeader(_ alan: KodeAlan) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            section("ÜYELER")
+            Spacer(minLength: 8)
+            if alan.canAdminister(model.kodeID) {
+                Button {
+                    inviteAlan = alan
+                } label: {
+                    Text("+ Davet et")
+                        .font(KagitFont.chip)
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Kagit.sheet)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: KagitRadius.pill, style: .continuous)
+                                .stroke(Kagit.line, lineWidth: KagitStroke.line)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: KagitRadius.pill, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .accessibilityIdentifier("alan.invite")
+                .accessibilityLabel("Davet et")
+            }
+        }
+    }
+
     private func memberFaces(_ alan: KodeAlan) -> some View {
         // Çerçeveli yüz, 36 pt delikten geniştir. Sıra ekranı genişletmesin diye yatay kayar.
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(visibleMembers(alan)) { member in
+                ForEach(alan.members) { member in
                     let contact = model.contacts.first(where: { $0.id == member.id })
                     let character = member.id == model.kodeID
                         ? model.activeSparkCharacter
                         : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
-                    KagitPersonFace(
-                        personID: member.id,
-                        name: member.displayName,
-                        character: character,
-                        avatarSize: 36
-                    )
+                    Button {
+                        profileMember = member
+                    } label: {
+                        KagitPersonFace(
+                            personID: member.id,
+                            name: member.displayName,
+                            character: character,
+                            avatarSize: 36
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(member.displayName) profil kartı")
                 }
             }
             .padding(.top, 4)
         }
     }
 
-    private var alanTools: some View {
-        HStack(spacing: 16) {
-            Button("Alan oluştur") { showCreate = true }
-            Button("Katıl") { showJoin = true }
-            Button("Alanlar", action: onOpenAlanlar)
-                .accessibilityIdentifier("alan.list")
+    /// Mevcut mini profil kartı. Yönetici, kendini ve yöneticiyi çıkaramaz.
+    private func alanMemberCard(_ member: GroupMember) -> some View {
+        let live = alan ?? model.alanlar.first
+        let canRemove = live.map { alan in
+            alan.canAdminister(model.kodeID) && member.id != model.kodeID && alan.role(of: member.id) != .admin
+        } ?? false
+        return VStack(spacing: 0) {
+            KozPersonCard(personID: member.id, name: member.displayName)
+            if canRemove {
+                Button("Alan'dan çıkar") { pendingKick = member }
+                    .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 44, radius: 14))
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 18)
+                    .accessibilityIdentifier("alan.kick")
+            }
         }
-        .font(.system(size: 13, weight: .bold))
-        .foregroundStyle(Kagit.pine)
-        .padding(.top, 18)
+        .background(Kagit.paper)
+        .kagitSheet()
+        .environmentObject(model)
+        .confirmationDialog(
+            "\(member.displayName) Alan'dan çıkarılsın mı?",
+            isPresented: Binding(get: { pendingKick?.id == member.id }, set: { if !$0 { pendingKick = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Alan'dan çıkar", role: .destructive) {
+                if let alan {
+                    model.kickAlanMember(member.id, alan: alan)
+                }
+                pendingKick = nil
+                profileMember = nil
+            }
+            Button("Vazgeç", role: .cancel) { pendingKick = nil }
+        }
     }
 
     private var empty: some View {

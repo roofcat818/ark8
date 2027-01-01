@@ -1766,7 +1766,6 @@ struct SparkHeroProfileAvatar: View {
     var size: CGFloat = 124
     var animated: Bool = true
     var interactive: Bool = false
-    var unlockedUpgradeIDs: Set<String> = []
     var showsSavedScene: Bool = false
     var ozelPose: Int? = nil
     var level: Int? = nil
@@ -1840,14 +1839,6 @@ struct SparkHeroProfileAvatar: View {
                 .scaleEffect(breathe)
                 .offset(y: floatY)
                 .shadow(color: primary.opacity(0.45), radius: 16, y: 4)
-
-                // Progressive quest overlays are parked. `unlockedUpgradeIDs` stays on the API.
-                SparkCharacterUpgradeOverlay(
-                    character: character,
-                    activeUpgradeIDs: unlockedUpgradeIDs,
-                    size: size,
-                    animated: animated
-                )
             }
             .frame(width: stageSize, height: stageSize)
         }

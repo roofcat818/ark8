@@ -76,10 +76,10 @@ struct WorldHubView: View {
     var body: some View {
         ZStack {
             KozBackdrop()
-            KodeFeedView()
+            Color.clear
                 .opacity(model.worldHubSection == .feed ? 1 : 0)
-                .allowsHitTesting(model.worldHubSection == .feed)
-                .accessibilityHidden(model.worldHubSection != .feed)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             if model.worldHubSection == .quests {
                 NavigationStack {
                     QuestsHubView(inHub: true)

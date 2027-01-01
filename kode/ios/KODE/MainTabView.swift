@@ -296,21 +296,6 @@ struct KODEPersistentTopBar: View {
             .buttonStyle(KODEPressButtonStyle())
             .accessibilityLabel("Spark")
             .accessibilityAddTraits(model.selectedTab == 2 ? .isSelected : [])
-
-            Button {
-                KODEHaptics.tap()
-                model.showFeedActivity = false
-                model.showFeedCreateSheet = true
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Kagit.sheet)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Kagit.clay))
-                    .overlay(Circle().stroke(Kagit.line, lineWidth: 1))
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Gönderi veya hikâye paylaş")
         }
     }
 

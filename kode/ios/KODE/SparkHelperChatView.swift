@@ -111,7 +111,6 @@ struct SparkHelperChatView: View {
         }
         .alanInviteHost()
         .background { profileHost }
-        .background { storyHost }
         .navigationDestination(isPresented: Binding(
             get: { chatContactID != nil },
             set: { if !$0 { chatContactID = nil } }
@@ -253,7 +252,7 @@ struct SparkHelperChatView: View {
         case .store(let query):
             SparkHelperStoreCard(targetQuery: query)
         case .stories:
-            SparkHelperStoriesCard { storyTarget = SparkHelperStoryTarget(id: $0) }
+            EmptyView()
         case .status:
             SparkHelperStatusCard { saveStatus($0, entryID: entryID) }
         case .friend:
@@ -282,14 +281,6 @@ struct SparkHelperChatView: View {
                 guard profileOpen, let newID else { return }
                 pendingProfileChatID = newID
                 DispatchQueue.main.async { model.pendingOpenChatID = nil }
-            }
-    }
-
-    private var storyHost: some View {
-        Color.clear
-            .fullScreenCover(item: $storyTarget) { target in
-                StoryViewer(startID: target.id)
-                    .environmentObject(model)
             }
     }
 
@@ -470,8 +461,6 @@ struct SparkHelperChatView: View {
                 await model.refreshSparkStore()
                 update(id, reply: replyText("/magaza"), card: .store(query))
             }
-        case "/hikaye":
-            loadStories(cmd)
         case "/durum":
             if request.argument.isEmpty {
                 append(cmd, replyText(request.command), card: .status)
@@ -537,14 +526,6 @@ struct SparkHelperChatView: View {
                 text = SparkHelper.line("\(tables.count) dolu masa var. İstediğine oturabilirsin!", voice: voice)
             }
             update(id, reply: text, card: .tables(tables))
-        }
-    }
-
-    private func loadStories(_ cmd: String) {
-        let id = append(cmd, replyText("/hikaye"), card: .stories)
-        Task { @MainActor in
-            await model.refreshFeed()
-            update(id, reply: replyText("/hikaye"), card: .stories)
         }
     }
 

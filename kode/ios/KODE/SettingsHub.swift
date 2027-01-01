@@ -381,7 +381,6 @@ struct SettingsHubView: View {
                                     frameStyle: model.profile.frameStyle(for: sparkChar),
                                     size: 124,
                                     animated: motionAllowed,
-                                    unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
                                     showsSavedScene: true,
                                     ozelPose: model.profile.ozelPose(for: sparkChar),
                                     level: model.questState.level

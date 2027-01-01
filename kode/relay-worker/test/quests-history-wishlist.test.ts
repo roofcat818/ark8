@@ -7,7 +7,6 @@ import {
   STARTER_ALAN_QUEST_ID,
   STARTER_INVITE_QUEST_ID,
   STARTER_SOCIAL_INVITE_QUEST_ID,
-  STARTER_WORLD_STORY_QUEST_ID,
   computeLevel,
   recurringTarget,
 } from "../src/quests";
@@ -126,22 +125,15 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
 
     await registerUser(owner, "classic_owner");
 
-    // Earn the store price via feed and buy Classic Spark first
-    const putPost = await signedJson(owner, "/v1/feed/put", {
-      id: "classicpost00001",
-      kind: "post",
-      b: "Y2lwaGVydGV4dA==",
-    });
-    if (putPost.status === 503) return;
-    expect(putPost.status).toBe(200);
-    const ownerHex = await identityHex(owner.publicKey);
-    const scored = await signedJson(actor, "/v1/score/add", { author: ownerHex, item: "classicpost00001", kind: "spark" });
-    expect(scored.status).toBe(200);
-    for (let i = 1; i < SPARK_AVATAR_PRICE; i += 1) {
-      const fan = await makeIdentity();
-      const more = await signedJson(fan, "/v1/score/add", { author: ownerHex, item: "classicpost00001", kind: "spark" });
-      expect(more.status).toBe(200);
-    }
+    // Earn the store price from quests and buy Classic Spark first
+    const state = await signedJson(owner, "/v1/quests/state", {});
+    if (state.status === 503) return;
+    await signedJson(owner, "/v1/quests/event", { event: "alan_created" });
+    await signedJson(owner, "/v1/quests/event", { event: "social_invite_completed" });
+    await signedJson(owner, "/v1/quests/event", { event: "alan_live_seconds", seconds: 900, sessionId: "classic-alan-0001" });
+    expect((await signedJson(owner, "/v1/quests/claim", { questId: STARTER_ALAN_QUEST_ID })).status).toBe(200);
+    expect((await signedJson(owner, "/v1/quests/claim", { questId: STARTER_SOCIAL_INVITE_QUEST_ID })).status).toBe(200);
+    expect((await signedJson(owner, "/v1/quests/claim", { questId: RECURRING_ALAN_LIVE_QUEST_ID, tier: 1 })).status).toBe(200);
     const bought = await signedJson(owner, "/v1/store/purchase", { item: SPARK_AVATAR_ITEM, requestId: "req-own-classic1" });
     expect(bought.status).toBe(200);
 
@@ -160,10 +152,10 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
     const stateCheck = await signedJson(user, "/v1/quests/state", {});
     if (stateCheck.status === 503) return;
 
-    // Report Alan creation & social invite & world story
+    // Report Alan creation and social invite
     await signedJson(user, "/v1/quests/event", { event: "alan_created" });
     await signedJson(user, "/v1/quests/event", { event: "social_invite_completed" });
-    await signedJson(user, "/v1/quests/event", { event: "world_story" });
+    expect((await signedJson(user, "/v1/quests/event", { event: "world_story" })).status).toBe(400);
 
     // Report Alan live time (15 min = 900s) twice with same sessionId -> counted once!
     const s1 = await signedJson(user, "/v1/quests/event", {
@@ -245,10 +237,9 @@ describe("Quests, profile levels, Spark history, and wishlist", () => {
     expect(hist.entries.some((e) => e.kind === "quest_reward" && e.direction === "earned")).toBe(true);
     expect(hist.entries.some((e) => e.kind === "store_purchase" && e.direction === "spent" && e.itemId === SPARK_AVATAR_MISTIK_ITEM)).toBe(true);
 
-    // Starter social invite & world story also claimable
+    // Starter social invite stays claimable. The World story quest is gone.
     const claimSocial = await signedJson(user, "/v1/quests/claim", { questId: STARTER_SOCIAL_INVITE_QUEST_ID });
     expect(claimSocial.status).toBe(200);
-    const claimWorld = await signedJson(user, "/v1/quests/claim", { questId: STARTER_WORLD_STORY_QUEST_ID });
-    expect(claimWorld.status).toBe(200);
+    expect((await signedJson(user, "/v1/quests/claim", { questId: "starter_world_story" })).status).toBe(400);
   });
 });

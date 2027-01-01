@@ -573,7 +573,7 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
 
     func reportWorldStory(id: String, reason: String) async -> (ok: Bool, code: String?) {
         await withCheckedContinuation { continuation in
-            postJSON(path: "/v1/world/report", body: ["id": id, "reason": reason]) { ok, json in
+            postJSON(path: "/v1/report", body: ["scope": "world", "id": id, "reason": reason]) { ok, json in
                 continuation.resume(returning: (ok, json?["c"] as? String))
             }
         }

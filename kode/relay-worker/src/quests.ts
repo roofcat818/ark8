@@ -9,8 +9,6 @@ const MAX_DAILY_SECONDS = 6 * 3600; // 6 hours max per UTC day per activity
 export const STARTER_INVITE_QUEST_ID = "starter_invite_register";
 export const STARTER_ALAN_QUEST_ID = "starter_create_alan";
 export const STARTER_SOCIAL_INVITE_QUEST_ID = "starter_first_invite";
-export const STARTER_WORLD_STORY_QUEST_ID = "starter_world_story";
-
 export const RECURRING_INVITES_QUEST_ID = "recurring_invites";
 export const RECURRING_ALAN_LIVE_QUEST_ID = "recurring_alan_live";
 export const RECURRING_VOICE_CALL_QUEST_ID = "recurring_voice_call";
@@ -327,8 +325,6 @@ function buildQuestItems(
   const starterInviteClaimed = Boolean(ledger.claimed[STARTER_INVITE_QUEST_ID]);
   const starterAlanClaimed = Boolean(ledger.claimed[STARTER_ALAN_QUEST_ID]);
   const starterSocialClaimed = Boolean(ledger.claimed[STARTER_SOCIAL_INVITE_QUEST_ID]);
-  const starterWorldClaimed = Boolean(ledger.claimed[STARTER_WORLD_STORY_QUEST_ID]);
-
   const invTier = nextUnclaimedTier(ledger.claimed, RECURRING_INVITES_QUEST_ID);
   const invTarget = recurringTarget(RECURRING_INVITES_QUEST_ID, invTier);
 
@@ -383,20 +379,6 @@ function buildQuestItems(
       target: 1,
       claimable: !starterSocialClaimed && (ledger.socialInviteCompleted || referralCount >= 1),
       claimed: starterSocialClaimed,
-      rewardXP: 100,
-      rewardSparks: 1,
-    },
-    {
-      id: STARTER_WORLD_STORY_QUEST_ID,
-      kind: "starter",
-      title: "KODE World Hikâyesi Paylaş",
-      subtitle: "KODE World'de ilk hikâyeni paylaş.",
-      unit: "count",
-      tier: 1,
-      progress: ledger.worldStoryShared ? 1 : 0,
-      target: 1,
-      claimable: !starterWorldClaimed && ledger.worldStoryShared,
-      claimed: starterWorldClaimed,
       rewardXP: 100,
       rewardSparks: 1,
     },
@@ -489,7 +471,6 @@ export async function recordQuestEvent(
   if (
     ev !== "alan_created" &&
     ev !== "social_invite_completed" &&
-    ev !== "world_story" &&
     ev !== "alan_live_seconds" &&
     ev !== "voice_call_seconds"
   ) {
@@ -506,9 +487,6 @@ export async function recordQuestEvent(
       dirty = true;
     } else if (ev === "social_invite_completed" && !ledger.socialInviteCompleted) {
       ledger.socialInviteCompleted = true;
-      dirty = true;
-    } else if (ev === "world_story" && !ledger.worldStoryShared) {
-      ledger.worldStoryShared = true;
       dirty = true;
     } else if (ev === "alan_live_seconds" || ev === "voice_call_seconds") {
       const rawSec = typeof input.seconds === "number" && Number.isFinite(input.seconds) ? Math.floor(input.seconds) : 0;

@@ -511,47 +511,6 @@ struct OzelInviteCardBackground: View {
     }
 }
 
-// MARK: - Gelişim aksesuarları
-
-struct OzelUpgradeOverlay: View {
-    var character: SparkCharacterID
-    var activeUpgradeIDs: Set<String>
-    var size: CGFloat
-    var t: TimeInterval
-
-    var body: some View {
-        let palette = OzelPalette.of(character)
-        let list = SparkCharacterUpgrade.upgrades(for: character)
-        ZStack {
-            if list.count == 3 {
-                if activeUpgradeIDs.contains(list[0].id) {
-                    icon(list[0].symbolName, palette.accent, 0.18)
-                        .rotationEffect(.degrees(sin(t * 2.2) * 6))
-                        .offset(y: -size * 0.56)
-                }
-                if activeUpgradeIDs.contains(list[1].id) {
-                    ForEach(0..<2, id: \.self) { i in
-                        icon(list[1].symbolName, palette.secondary, 0.13)
-                            .offset(x: (i == 0 ? -1 : 1) * size * 0.5, y: CGFloat(sin(t * 2.4 + Double(i) * 3)) * size * 0.16)
-                    }
-                }
-                if activeUpgradeIDs.contains(list[2].id) {
-                    icon(list[2].symbolName, palette.primary, 0.19)
-                        .rotationEffect(.degrees(t * 30))
-                        .offset(x: size * 0.44, y: size * 0.38)
-                }
-            }
-        }
-    }
-
-    private func icon(_ name: String, _ color: Color, _ scale: CGFloat) -> some View {
-        Image(systemName: name)
-            .font(.system(size: max(10, size * scale), weight: .bold))
-            .foregroundStyle(color)
-            .shadow(color: color.opacity(0.7), radius: 4)
-    }
-}
-
 // MARK: - Poz seçici
 
 struct OzelPosePicker: View {

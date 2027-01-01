@@ -150,7 +150,7 @@ Küçültülmüş Masa `ui-32`dir: oda sohbetinin üstünde ince şerit, yüzler
 
 ## Emekli
 
-Sahip onayladı. Arayüzden kalkar. Sunucu uçları bu aşamada durur.
+Sahip onayladı. Arayüzden ve relay worker’dan kalkar. Worker bu değişiklikte deploy edilmez.
 
 - Eski Akış gönderi listesi
 - Hikâyeler ve hikâye izleyici
@@ -160,11 +160,11 @@ Sahip onayladı. Arayüzden kalkar. Sunucu uçları bu aşamada durur.
 
 Hikâye izleyici maketi `ui-28` çizilmiş olsa da emeklidir, yapılmaz.
 
-Sunucuda şimdilik duran, arayüzü kalmayan uçlar:
+Kaldırılan dosyalar: `KodeFeedView.swift`, `WorldViews.swift`, `StoryExtrasViews.swift`, relay `world.ts`, `test/world.test.ts`, `test/world-spark.test.ts`. Bildirim kutusu `FeedActivityView.swift` içinde durur.
 
-- `/v1/feed/put`, `/v1/feed/get`, `/v1/feed/list`
-- `/v1/score/add`, `/v1/score/get`
-- `/v1/world/put`, `/v1/world/get`, `/v1/world/list`, `/v1/world/delete`, `/v1/world/report`, `/v1/world/block`, `/v1/world/unblock`, `/v1/world/blocks`, `/v1/world/spark`
+Kaldırılan uçlar: `/v1/feed/list`, `/v1/score/add`, `/v1/world/put`, `/v1/world/get`, `/v1/world/list`, `/v1/world/delete`, `/v1/world/report`, `/v1/world/block`, `/v1/world/unblock`, `/v1/world/blocks`, `/v1/world/spark`.
+
+Duran uçlar: sohbet medyası için `/v1/feed/put` (yalnız `media`) ve `/v1/feed/get`; Spark bakiyesi için `/v1/score/get`; bildirim için `/v1/report`. `FEED_BUCKET` / `kode-feed` kapak, kasa yedeği, görev, mağaza ve medya için durur. Ayrı bir Durable Object sınıfı yok, `deleted_classes` migration gerekmez.
 
 Emekli olmayan her özellik planlanan girişten ulaşılır kalır.
 

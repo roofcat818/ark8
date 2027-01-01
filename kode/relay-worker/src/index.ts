@@ -18,23 +18,12 @@ import {
   oembedEndpoint,
   parseOembed,
 } from "./feeds";
-import { getFeedObject, listFeedByAuthor, listFeedChildren, putFeedObject, type FeedKind } from "./feedstore";
+import { getFeedObject, putFeedObject, type FeedKind } from "./feedstore";
 import { dropAlanCover, getAlanCover, putAlanCover } from "./alancover";
-import { addScore, readScore } from "./score";
+import { readScore } from "./score";
 import { purchaseItem, readStore, updateWishlist } from "./sparkstore";
 import { claimQuest, readQuestState, readSparkHistory, recordQuestEvent, recordReferralRegistration } from "./quests";
-import {
-  deleteWorldStory,
-  getWorldStory,
-  listWorldBlocks,
-  listWorldStories,
-  addWorldSpark,
-  worldSparkInfo,
-  putWorldStory,
-  reportContent,
-  reportWorldStory,
-  setWorldBlock,
-} from "./world";
+import { reportUser } from "./report";
 import {
   apnsConfigured,
   isCallID,
@@ -80,10 +69,9 @@ const PUBLIC_GET = new Set([
   "/v1/now-playing/oembed",
 ]);
 
-const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/feed/list", "/v1/score/add", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase", "/v1/store/history", "/v1/store/wishlist", "/v1/quests/state", "/v1/quests/event", "/v1/quests/claim"]);
+const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase", "/v1/store/history", "/v1/store/wishlist", "/v1/quests/state", "/v1/quests/event", "/v1/quests/claim"]);
 const ALAN_COVER_PATHS = new Set(["/v1/alan/cover/put", "/v1/alan/cover/get", "/v1/alan/cover/drop"]);
-
-const WORLD_PATHS = new Set(["/v1/world/put", "/v1/world/get", "/v1/world/list", "/v1/world/delete", "/v1/world/report", "/v1/world/block", "/v1/world/unblock", "/v1/world/blocks", "/v1/world/spark"]);
+const REPORT_PATHS = new Set(["/v1/report"]);
 
 const PUSH_PATHS = new Set(["/v1/push/register", "/v1/push/prefs", "/v1/push/notify"]);
 const pushDedup = new MemoryCache<true>(600_000);
@@ -213,12 +201,12 @@ export default {
     const isSfu = request.method === "POST" && SFU_PATHS.has(path);
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isAlanCover = request.method === "POST" && ALAN_COVER_PATHS.has(path);
-    const isWorld = request.method === "POST" && WORLD_PATHS.has(path);
+    const isReport = request.method === "POST" && REPORT_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     const isPush = request.method === "POST" && PUSH_PATHS.has(path);
-    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isWorld && !isAccount && !isVoip && !isPush) {
+    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isReport && !isAccount && !isVoip && !isPush) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -265,9 +253,9 @@ export default {
       return handleAlanCover(path, body, env, auth.identity);
     }
 
-    if (isWorld) {
+    if (isReport) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
-      return handleWorld(path, body, env, auth.identity, request);
+      return handleReport(body, env, auth.identity);
     }
 
     if (isVoip) {
@@ -977,9 +965,8 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
   const body = parseJson(bodyBuf);
   if (path === "/v1/feed/put") {
     const id = typeof body.id === "string" ? body.id : "";
-    const kind = body.kind === "story" || body.kind === "post" || body.kind === "react" || body.kind === "media" ? (body.kind as FeedKind) : null;
+    const kind = body.kind === "media" ? (body.kind as FeedKind) : null;
     const b64 = typeof body.b === "string" ? body.b : "";
-    const parent = typeof body.parent === "string" ? body.parent : undefined;
     if (!kind || !b64) return json(400, { ok: false, c: "bad_feed" });
     let bytes: Uint8Array;
     try {
@@ -987,19 +974,7 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     } catch {
       return json(400, { ok: false, c: "bad_feed" });
     }
-    if (kind === "react") {
-      const reactKind = typeof body.reactKind === "string" ? body.reactKind : "";
-      if (reactKind === "like" || reactKind === "spark" || reactKind === "unlike") {
-        if (!parent) return json(400, { ok: false, c: "bad_feed" });
-        const parentObject = await getFeedObject(env, parent);
-        if (!parentObject.ok) return json(parentObject.status, { ok: false, c: parentObject.c });
-        const parentHead = env.FEED_BUCKET ? await env.FEED_BUCKET.head(`feed/${parent}`) : null;
-        const author = parentHead?.customMetadata?.author ?? "";
-        const scored = await addScore(env, identity, author, parent, reactKind === "unlike" ? "unlike" : "spark");
-        if (!scored.ok) return json(scored.status, { ok: false, c: scored.c });
-      }
-    }
-    const stored = await putFeedObject(env, id, kind, bytes, parent, identity);
+    const stored = await putFeedObject(env, id, kind, bytes, undefined, identity);
     if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
     return json(200, { ok: true });
   }
@@ -1010,24 +985,6 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
     let binary = "";
     for (const byte of got.bytes) binary += String.fromCharCode(byte);
     return jsonBody(200, { ok: true, b: btoa(binary), kind: got.kind, expiresAt: got.expiresAt });
-  }
-  if (path === "/v1/feed/list") {
-    const author = typeof body.author === "string" ? body.author.toLowerCase() : "";
-    if (author) {
-      const ids = await listFeedByAuthor(env, author);
-      return jsonBody(200, { ok: true, ids });
-    }
-    const parent = typeof body.parent === "string" ? body.parent : "";
-    const ids = await listFeedChildren(env, parent);
-    return jsonBody(200, { ok: true, ids });
-  }
-  if (path === "/v1/score/add") {
-    const author = typeof body.author === "string" ? body.author.toLowerCase() : "";
-    const item = typeof body.item === "string" ? body.item : "";
-    const kind = typeof body.kind === "string" ? body.kind : "";
-    const stored = await addScore(env, identity, author, item, kind);
-    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
-    return jsonBody(200, { ok: true, counted: stored.counted });
   }
   if (path === "/v1/score/get") {
     const author = typeof body.author === "string" && body.author ? body.author.toLowerCase() : identity;
@@ -1140,95 +1097,15 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
   return json(404, { ok: false, c: "not_found" });
 }
 
-async function handleWorld(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string, request: Request): Promise<Response> {
+async function handleReport(bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
   const body = parseJson(bodyBuf);
-  if (path === "/v1/world/put") {
-    const id = typeof body.id === "string" ? body.id : "";
-    const name = typeof body.name === "string" ? body.name : "";
-    const caption = typeof body.caption === "string" ? body.caption : "";
-    const b64 = typeof body.b === "string" ? body.b : "";
-    let bytes: Uint8Array;
-    try {
-      bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-    } catch {
-      return json(400, { ok: false, c: "bad_world" });
-    }
-    const stored = await putWorldStory(env, identity, { id, name, caption, bytes, acceptRules: body.acceptRules === true });
-    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
-    await recordQuestEvent(env, identity, { event: "world_story" }).catch(() => undefined);
-    return jsonBody(200, { ok: true, item: stored.item });
-  }
-  if (path === "/v1/world/list") {
-    const cursor = typeof body.cursor === "string" ? body.cursor : undefined;
-    const limit = typeof body.limit === "number" ? body.limit : 8;
-    const listed = await listWorldStories(env, identity, cursor, Math.min(20, Math.max(1, limit)));
-    if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
-    const items = [];
-    const viewerNorm = identity.trim().toLowerCase();
-    for (const item of listed.items) {
-      const info = await worldSparkInfo(env, identity, item.author, item.id);
-      items.push({
-        ...item,
-        sparkCount: info.sparkCount,
-        sparkedByMe: info.sparkedByMe,
-        isOwn: item.author.trim().toLowerCase() === viewerNorm,
-      });
-    }
-    return jsonBody(200, { ok: true, items, nextCursor: listed.nextCursor });
-  }
-  if (path === "/v1/world/get") {
-    const id = typeof body.id === "string" ? body.id : "";
-    const got = await getWorldStory(env, identity, id);
-    if (!got.ok) return json(got.status, { ok: false, c: got.c });
-    let binary = "";
-    for (const byte of got.bytes) binary += String.fromCharCode(byte);
-    const sparkInfo = await worldSparkInfo(env, identity, got.item.author, got.item.id);
-    const isOwn = got.item.author.trim().toLowerCase() === identity.trim().toLowerCase();
-    return jsonBody(200, { ok: true, item: { ...got.item, ...sparkInfo, isOwn }, b: btoa(binary) });
-  }
-  if (path === "/v1/world/spark") {
-    const id = typeof body.id === "string" ? body.id : "";
-    const sparked = await addWorldSpark(env, identity, id);
-    if (!sparked.ok) return json(sparked.status, { ok: false, c: sparked.c });
-    if (sparked.author && sparked.author !== identity) {
-      await dispatchAlertPush(env, request, {
-        sender: identity,
-        recipients: [sparked.author],
-        kind: "spark",
-        eventId: `wspark:${id.slice(0, 32)}:${identity.slice(0, 12)}`,
-      }).catch(() => undefined);
-    }
-    return jsonBody(200, { ok: true, sparkCount: sparked.sparkCount, sparkedByMe: true });
-  }
-  if (path === "/v1/world/delete") {
-    const id = typeof body.id === "string" ? body.id : "";
-    const removed = await deleteWorldStory(env, identity, id);
-    if (!removed.ok) return json(removed.status, { ok: false, c: removed.c });
-    return jsonBody(200, { ok: true });
-  }
-  if (path === "/v1/world/report") {
-    const id = typeof body.id === "string" ? body.id : "";
-    const reason = typeof body.reason === "string" ? body.reason : "";
-    const scope = typeof body.scope === "string" ? body.scope : "world";
-    if (scope !== "world" && scope !== "feed" && scope !== "user") return json(400, { ok: false, c: "bad_report_scope" });
-    const reported = scope === "world"
-      ? await reportWorldStory(env, identity, id, reason)
-      : await reportContent(env, identity, scope, id, reason);
-    if (!reported.ok) return json(reported.status, { ok: false, c: reported.c });
-    return jsonBody(200, { ok: true, hidden: reported.hidden });
-  }
-  if (path === "/v1/world/block" || path === "/v1/world/unblock") {
-    const target = typeof body.target === "string" ? body.target.toLowerCase() : "";
-    const blocked = await setWorldBlock(env, identity, target, path.endsWith("/block"));
-    if (!blocked.ok) return json(blocked.status, { ok: false, c: blocked.c });
-    return jsonBody(200, { ok: true });
-  }
-  if (path === "/v1/world/blocks") {
-    const listed = await listWorldBlocks(env, identity);
-    if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
-    return jsonBody(200, { ok: true, blocked: listed.blocked });
-  }
-  return json(404, { ok: false, c: "not_found" });
+  const id = typeof body.id === "string" ? body.id : "";
+  const reason = typeof body.reason === "string" ? body.reason : "";
+  const scope = typeof body.scope === "string" ? body.scope : "user";
+  if (scope !== "user") return json(400, { ok: false, c: "bad_report_scope" });
+  const reported = await reportUser(env, identity, id, reason);
+  if (!reported.ok) return json(reported.status, { ok: false, c: reported.c });
+  return jsonBody(200, { ok: true, hidden: reported.hidden });
 }
 
 async function handleOembed(url: URL): Promise<Response> {

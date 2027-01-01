@@ -26,22 +26,59 @@ async function identityHex(publicKey: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function grantSpark(author: Awaited<ReturnType<typeof makeIdentity>>, actor: Awaited<ReturnType<typeof makeIdentity>>, item: string) {
-  const putParent = await signedJson(author, "/v1/feed/put", {
-    id: item,
-    kind: "post",
-    b: "Y2lwaGVydGV4dA==",
-  });
-  if (putParent.status === 503) return false;
-  expect(putParent.status).toBe(200);
-  const authorHex = await identityHex(author.publicKey);
-  const scored = await signedJson(actor, "/v1/score/add", { author: authorHex, item, kind: "spark" });
-  expect(scored.status).toBe(200);
-  // Top up to exactly one store price.
-  for (let i = 1; i < SPARK_AVATAR_PRICE; i += 1) {
-    const fan = await makeIdentity();
-    const more = await signedJson(fan, "/v1/score/add", { author: authorHex, item, kind: "spark" });
-    expect(more.status).toBe(200);
+type QuestState = {
+  alanLiveSeconds: number;
+  voiceCallSeconds: number;
+  quests: { id: string; claimable: boolean; tier: number; target: number; rewardSparks: number }[];
+};
+
+async function questState(author: Awaited<ReturnType<typeof makeIdentity>>): Promise<QuestState> {
+  const res = await signedJson(author, "/v1/quests/state", {});
+  expect(res.status).toBe(200);
+  return (await res.json()) as QuestState;
+}
+
+async function sparkBalance(author: Awaited<ReturnType<typeof makeIdentity>>): Promise<number> {
+  const res = await signedJson(author, "/v1/store/inventory", {});
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { balance: number }).balance;
+}
+
+/** Adds exactly one store price of Spark from quest rewards, including a second grant on the same account. */
+async function grantSpark(author: Awaited<ReturnType<typeof makeIdentity>>, _actor: Awaited<ReturnType<typeof makeIdentity>>, item: string) {
+  const probe = await signedJson(author, "/v1/quests/state", {});
+  if (probe.status === 503) return false;
+  expect(probe.status).toBe(200);
+  const start = await sparkBalance(author);
+  await signedJson(author, "/v1/quests/event", { event: "alan_created" });
+  await signedJson(author, "/v1/quests/event", { event: "social_invite_completed" });
+  let session = 0;
+  while ((await sparkBalance(author)) < start + SPARK_AVATAR_PRICE) {
+    session += 1;
+    if (session > 24) throw new Error(`could not grant Sparks for ${item}`);
+    const state = await questState(author);
+    const ready = state.quests.find((quest) => quest.claimable && quest.rewardSparks > 0);
+    if (ready) {
+      const claim = await signedJson(author, "/v1/quests/claim", { questId: ready.id, tier: ready.tier });
+      expect(claim.status).toBe(200);
+      continue;
+    }
+    // Later Alan tiers need more minutes than one UTC day allows, so voice time fills the rest.
+    const before = state.alanLiveSeconds;
+    const alan = await signedJson(author, "/v1/quests/event", {
+      event: "alan_live_seconds",
+      seconds: 3600,
+      sessionId: `grant-a-${item}-${session}`,
+    });
+    expect(alan.status).toBe(200);
+    const afterAlan = ((await alan.json()) as QuestState).alanLiveSeconds;
+    if (afterAlan > before) continue;
+    const voice = await signedJson(author, "/v1/quests/event", {
+      event: "voice_call_seconds",
+      seconds: 3600,
+      sessionId: `grant-v-${item}-${session}`,
+    });
+    expect(voice.status).toBe(200);
   }
   return true;
 }

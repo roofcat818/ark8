@@ -97,9 +97,6 @@ public enum SparkHelperIntent {
         if has(["davet", "cagir", "invite"]) {
             return "/alan-davet"
         }
-        if has(["hikaye", "hikay", "story", "stories"]) {
-            return "/hikaye"
-        }
         if has(["ipucu", "ipuc", "tavsiye", "taktik", "kazan"]) {
             return "/spark-ipucu"
         }

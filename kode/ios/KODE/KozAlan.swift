@@ -471,15 +471,7 @@ struct KozAlanStoryInviteView: View {
             footer
         }
         .background(KozStoryInviteBackdrop(character: card.character).ignoresSafeArea())
-        .onAppear { world = model.worldRulesAccepted }
-        .sheet(isPresented: $showRules) {
-            WorldRulesSheet {
-                showRules = false
-                world = true
-            }
-            .environmentObject(model)
-            .presentationDetents([.medium])
-        }
+        .onAppear { world = false }
     }
 
     private var stage: some View {
@@ -1032,10 +1024,8 @@ struct KozStoryInvitePublishedDemoScreen: View {
                 showStory = storyID != nil
             }
             .fullScreenCover(isPresented: $showStory) {
-                if let storyID {
-                    StoryViewer(startID: storyID, offersShareAtOwnEnd: false)
-                        .environmentObject(model)
-                }
+                MainTabView()
+                    .environmentObject(model)
             }
     }
 
