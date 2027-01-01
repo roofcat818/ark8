@@ -1631,92 +1631,46 @@ struct ContactDetailSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 0) {
                     hero
                     quickActions
                     if !isFriend {
-                        detailButton("Kişilere ekle", icon: "person.badge.plus") {
+                        Button("Kişilere ekle") {
                             Task { await model.addFriend(username: live.username) }
                         }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
                         .padding(.horizontal, 16)
+                        .padding(.top, 10)
                     }
-                    KODEGroupedCard(title: "Kişi") {
-                        if !sharedAlanNames.isEmpty {
-                            HStack(spacing: 8) {
-                                detailLabel("Ortak Alanlar", icon: "hexagon")
-                                Text(sharedAlanNames)
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            KODEHairline()
-                        }
-                        detailButton("Takma ad ver", icon: "pencil") {
-                            if standalone {
-                                nicknameDraft = live.localNickname
-                                showNickname = true
-                            } else {
-                                dismiss()
-                                editNickname()
-                            }
-                        }
-                        KODEHairline()
-                        detailButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al", icon: "bell.slash") {
-                            model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
-                        }
-                        KODEHairline()
-                        if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
-                            ShareLink(item: link) {
-                                detailLabel("Profil bağlantısı paylaş", icon: "square.and.arrow.up")
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 14)
-                            }
-                            .buttonStyle(KODEPressButtonStyle())
-                            KODEHairline()
-                        }
-                        Toggle(isOn: Binding(
-                            get: { live.hideUsername },
-                            set: { model.setHideUsername(live, $0) }
-                        )) {
-                            detailLabel("Bu kişiden KODE ADI’nı gizle", icon: "eye.slash")
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .tint(model.palette.accent)
-                    }
-                    KODEGroupedCard(title: "Sohbet") {
-                        detailButton(live.archived ? "Arşivden çıkar" : "Arşivle", icon: "archivebox") {
-                            model.setArchived(live, !live.archived)
+                    profileRow(title: "Ortak Alan", value: sharedAlanNames.isEmpty ? "Yok" : sharedAlanNames)
+                    Button {
+                        if standalone {
+                            nicknameDraft = live.localNickname
+                            showNickname = true
+                        } else {
                             dismiss()
+                            editNickname()
                         }
-                        KODEHairline()
-                        Toggle(isOn: Binding(
-                            get: { model.isNudgeMuted(live.id) },
-                            set: { model.setNudgeMuted(live.id, muted: $0) }
-                        )) {
-                            detailLabel("Lightning'i sessize al", icon: "bell.slash")
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .tint(model.palette.accent)
-                        KODEHairline()
-                        detailButton("Sohbeti temizle", icon: "eraser") { confirmClear = true }
+                    } label: {
+                        profileRow(title: "Takma ad", value: live.localNickname.isEmpty ? "ver" : live.localNickname)
                     }
-                    dangerCard
+                    .buttonStyle(.plain)
+                    Text("Kart, kişinin giydiği kapak, poz ve çerçevedir. Sohbet avatarından, Alan üyesinden ve Sahne yüzünden açılır.")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                    moreActions
                 }
-                .padding(.top, 8)
                 .padding(.bottom, 28)
             }
-            .background(
-                LinearGradient(
-                    colors: [Koz.ink, Koz.surface, Koz.ink],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-            )
+            .background(Kagit.paper.ignoresSafeArea())
             .navigationTitle("")
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
@@ -1772,75 +1726,114 @@ struct ContactDetailSheet: View {
     }
 
     private var hero: some View {
-        VStack(spacing: 10) {
-            if let sparkChar = live.effectiveSparkCharacter {
-                let peerAnimated = live.avatarAnimated && !model.pausesAmbientMotion
-                let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
-                VStack(spacing: 0) {
-                    if let cover = live.effectiveProfileCover {
-                        SparkProfileCoverView(
-                            style: cover,
-                            height: 280,
-                            animated: peerAnimated,
-                            fadeToColor: model.palette.background
-                        )
-                        .overlay(alignment: .topLeading) {
-                            KozCharacterTag(character: sparkChar).padding(14)
-                        }
-                    }
-                    ProfileCardAvatarButton(personID: live.id, name: live.shownName, heroSize: 118) {
-                        SparkHeroProfileAvatar(
-                            character: sparkChar,
-                            frameStyle: peerFrame,
-                            size: 118,
-                            animated: peerAnimated,
-                            ozelPose: live.avatarPose ?? 0,
-                            level: model.avatarLevel(personID: live.id, name: live.shownName)
-                        )
-                    }
-                    .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)
+        VStack(spacing: 0) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Kagit.ink)
+                if let cover = live.effectiveProfileCover {
+                    SparkProfileCoverView(
+                        style: cover,
+                        height: 248,
+                        animated: live.avatarAnimated && !model.pausesAmbientMotion,
+                        fadeToColor: Kagit.ink
+                    )
                 }
-            } else {
-                ProfileCardAvatarButton(personID: live.id, name: live.shownName, plainSize: 110) {
-                    ZStack {
-                        Circle()
-                            .fill(model.palette.elevated)
-                            .frame(width: 118, height: 118)
-                            .shadow(color: Koz.ember.opacity(0.22), radius: 18)
-                        KAvatar(
-                            name: live.shownName,
-                            personID: live.id,
-                            size: 96,
-                            animated: model.usesSparkAvatar(contact: live) && !model.pausesAmbientMotion
-                        )
-                    }
+                if let sparkChar = live.effectiveSparkCharacter {
+                    SparkHeroProfileAvatar(
+                        character: sparkChar,
+                        frameStyle: SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar),
+                        size: 148 * SparkFrameMetrics.holeRatio,
+                        animated: live.avatarAnimated && !model.pausesAmbientMotion,
+                        ozelPose: live.avatarPose ?? 0,
+                        level: model.avatarLevel(personID: live.id, name: live.shownName)
+                    )
+                } else {
+                    KagitPersonFace(personID: live.id, name: live.shownName, character: nil, avatarSize: 96)
                 }
             }
+            .frame(height: 248)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
             Text(live.shownName)
-                .font(KODEType.title)
-                .foregroundStyle(model.palette.text)
-            if !live.username.isEmpty && !live.hideUsername {
-                Text("@\(live.username)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-            }
-            PresenceLabel(status: live.displayedPresence)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(model.palette.elevated)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(live.displayedPresence.semanticColor.opacity(0.7), lineWidth: 1))
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+                .padding(.top, 12)
+            Text(profileSubtitle)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Kagit.muted)
+                .padding(.top, 3)
             if !slogan.isEmpty {
-                Text(slogan)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Durum")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Kagit.muted)
+                    Text(slogan)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Kagit.ink)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
             }
-            NowPlayingLine(track: live.aboutHidden ? nil : live.nowPlaying)
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private var profileSubtitle: String {
+        var parts: [String] = []
+        if !live.username.isEmpty && !live.hideUsername { parts.append("@\(live.username)") }
+        parts.append(live.displayedPresence.turkishLabel)
+        if let character = live.effectiveSparkCharacter { parts.append(character.displayName) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func profileRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Kagit.ink)
+            Spacer()
+            Text(value)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Kagit.muted)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var moreActions: some View {
+        VStack(spacing: 0) {
+            moreButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al") {
+                model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
+            }
+            moreButton(live.archived ? "Arşivden çıkar" : "Arşivle") {
+                model.setArchived(live, !live.archived)
+                dismiss()
+            }
+            moreButton("Sohbeti temizle") { confirmClear = true }
+            moreButton(live.blocked ? "Engeli kaldır" : "Engelle") { confirmBlock = true }
+            moreButton("Bildir") { confirmReport = true }
+        }
         .padding(.top, 8)
+    }
+
+    private func moreButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Kagit.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
     }
 
     private var quickActions: some View {

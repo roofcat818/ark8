@@ -1,49 +1,64 @@
 import SwiftUI
-import UIKit
 import KODECore
 
 struct IncomingCallView: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let call: CallRecord
 
     var body: some View {
         let contact = model.contacts.first(where: { $0.id == call.contactID })
-        let character = contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter } ?? .mistik
+        let character = contact?.effectiveSparkCharacter ?? .mistik
+        let frame = SparkFrameStyle.resolved(contact?.avatarFrame, for: character)
+        let cover = contact?.effectiveProfileCover ?? character.defaultProfileCoverStyle
         ZStack {
-            Kagit.paper.ignoresSafeArea()
-            VStack(spacing: 16) {
+            Kagit.night.ignoresSafeArea()
+            VStack(spacing: 0) {
                 Text("KODE şifreli arama")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Kagit.muted)
-                    .padding(.top, 28)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Color(hex: "D7CFC4"))
+                    .padding(.top, 18)
                 Text("Gelen arama")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Kagit.ink)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Kagit.sheet)
                     .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(Capsule().fill(Kagit.sheet))
-                    .overlay(Capsule().stroke(Kagit.line, lineWidth: 1))
-                KagitPersonFace(
-                    personID: call.contactID,
-                    name: contact?.shownName ?? call.contactName,
-                    character: character,
-                    avatarSize: 148
-                )
-                .padding(.top, 12)
+                    .frame(height: 28)
+                    .background(Capsule().fill(Kagit.callControl))
+                    .padding(.top, 10)
+                ZStack {
+                    SparkProfileCoverView(
+                        style: cover,
+                        height: 292,
+                        animated: !model.pausesAmbientMotion,
+                        fadeToColor: Kagit.callStage
+                    )
+                    SparkHeroProfileAvatar(
+                        character: character,
+                        frameStyle: frame,
+                        size: 156 * SparkFrameMetrics.holeRatio,
+                        animated: !model.pausesAmbientMotion,
+                        ozelPose: contact?.avatarPose ?? 0,
+                        level: model.avatarLevel(personID: call.contactID, name: call.contactName)
+                    )
+                }
+                .frame(height: 292)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .padding(.horizontal, 28)
+                .padding(.top, 16)
                 Text(contact?.shownName ?? call.contactName)
-                    .font(.system(size: 32, weight: .heavy))
-                    .foregroundStyle(Kagit.ink)
-                Text("Arıyor")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Kagit.muted)
+                    .font(.system(size: 28, weight: .heavy))
+                    .foregroundStyle(Kagit.sheet)
+                    .padding(.top, 16)
+                Text("\(character.displayName) · arıyor")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Kagit.callMuted)
+                    .padding(.top, 4)
                 Spacer()
                 HStack {
                     callButton(title: "Reddet", fill: Kagit.clay, icon: "xmark") {
                         model.declineIncomingCall()
                     }
                     Spacer()
-                    callButton(title: "Kabul", fill: Kagit.online, icon: "checkmark") {
+                    callButton(title: "Kabul", fill: Kagit.pine, icon: "checkmark") {
                         model.answerIncomingCall()
                     }
                 }
@@ -52,8 +67,6 @@ struct IncomingCallView: View {
             }
         }
         .accessibilityIdentifier("call.incoming")
-        .accessibilityElement(children: .contain)
-        .onAppear { _ = reduceMotion }
     }
 
     private func callButton(title: String, fill: Color, icon: String, action: @escaping () -> Void) -> some View {
@@ -62,11 +75,11 @@ struct IncomingCallView: View {
                 Image(systemName: icon)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Kagit.sheet)
-                    .frame(width: 68, height: 68)
+                    .frame(width: 64, height: 64)
                     .background(Circle().fill(fill))
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Kagit.ink)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.callMuted)
             }
         }
         .buttonStyle(.plain)
@@ -96,7 +109,6 @@ struct ScreenShareStopPill: View {
             }
         }
         .buttonStyle(KODEPillButtonStyle(role: .destructiveFilled))
-        .shadow(color: Koz.alert.opacity(0.32), radius: 10, y: 4)
         .accessibilityLabel("Ekran paylaşımını durdur")
         .accessibilityIdentifier("screenshare.stop")
     }

@@ -821,18 +821,18 @@ struct CanliMasaOrtaCard: View {
         return ZStack {
             Circle()
                 .stroke(Kagit.muted.opacity(0.55), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
-                .frame(width: 196, height: 196)
+                .frame(width: 220, height: 220)
             ForEach(Array(identities.enumerated()), id: \.element) { index, identity in
                 let angle = Double(index) / Double(count) * 2 * Double.pi - Double.pi / 2
                 MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
-                    .offset(x: CGFloat(cos(angle)) * 92, y: CGFloat(sin(angle)) * 92)
+                    .offset(x: CGFloat(cos(angle)) * 108, y: CGFloat(sin(angle)) * 108)
             }
             if identities.isEmpty {
                 emptySeat
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 280)
+        .frame(height: 320)
     }
 
     private var seatedIdentities: [String] {
@@ -880,7 +880,7 @@ struct MasaPersonCard: View {
 
     var body: some View {
         let name = displayName
-        let size: CGFloat = dense ? 36 : (compact ? 50 : 78)
+        let size: CGFloat = dense ? 52 : (compact ? 50 : 78)
         VStack(spacing: dense ? 4 : 6) {
             ZStack(alignment: .bottom) {
                 KozAvatarLink(personID: isSelf ? model.kodeID : memberID, name: name, callIdentity: identity) {
