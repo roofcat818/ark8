@@ -211,7 +211,7 @@ struct AlanCanliSahneView: View {
     /// Xcode 26 type-checks this tree separately from the modifier chain on `body`.
     private var sahneRoot: some View {
         ZStack {
-            KozBackdrop()
+            Kagit.paper.ignoresSafeArea()
             if model.alanlar.isEmpty {
                 emptyWelcome
             } else if let alan, let room, !model.showsAlanList {
@@ -455,9 +455,9 @@ struct AlanCanliSahneView: View {
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 8) {
             alanHeader(alan, room: room)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Koz.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 52)
+                .background(Kagit.paper)
                 .zIndex(2)
             if masaStageOpen(alan) {
                 CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan), title: masaTitle(alan: alan))
@@ -507,53 +507,53 @@ struct AlanCanliSahneView: View {
     }
 
     private func alanHeader(_ alan: KodeAlan, room: KodeAlanRoom) -> some View {
-        HStack(spacing: 8) {
-            Button {
+        HStack(spacing: 10) {
+            KagitBackButton(label: "Alan listesi") {
                 openedVoiceRoomID = nil
                 model.returnToAlanlarList()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Koz.paper)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(KODEPressButtonStyle())
-            .accessibilityLabel("Alan listesi")
             VStack(alignment: .leading, spacing: 1) {
+                Button { showRooms = true } label: {
+                    Text(roomTitle(room))
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(roomTitle(room))
                 Button { showSettings = true } label: {
-                    Text(alan.name)
-                        .font(KozFont.display(16, relativeTo: .headline))
-                        .foregroundStyle(Koz.paper)
+                    Text("\(alan.name) · \(alan.members.count) üye")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
                         .lineLimit(1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(alan.name), ayarlar")
-                Button { showRooms = true } label: {
-                    HStack(spacing: 4) {
-                        Text(headerRoomName(alan: alan, room: room))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .bold))
-                    }
-                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                    .foregroundStyle(Koz.apricot)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Oda \(headerRoomName(alan: alan, room: room))")
             }
             Spacer(minLength: 4)
-            Button { showMembers = true } label: {
-                Text("\(alan.members.count) üye")
-                    .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                    .foregroundStyle(Koz.paper)
+            Button { model.expandAlanMasa(alan: alan) } label: {
+                Text(seatedCount(alan) > 0 ? "Masa · \(seatedCount(alan))" : "Masa")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(Kagit.pine)
                     .padding(.horizontal, 10)
                     .frame(height: 30)
-                    .background(Capsule().fill(Koz.layer))
-                    .overlay(Capsule().stroke(Koz.line, lineWidth: 1))
+                    .background(Capsule().fill(Kagit.liveWash))
             }
-            .buttonStyle(KODEPressButtonStyle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Canlı Masa")
+            Button { showMembers = true } label: {
+                Image(systemName: "person.2")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+            }
             .accessibilityLabel("Üyeler ve davet")
         }
+    }
+
+    private func roomTitle(_ room: KodeAlanRoom) -> String {
+        let name = alanRoomDisplayName(room.name)
+        return name.hasPrefix("#") ? name : "# \(name)"
     }
 
     private func roomChips(alan: KodeAlan, room: KodeAlanRoom) -> some View {
