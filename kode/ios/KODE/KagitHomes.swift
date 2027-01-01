@@ -555,7 +555,7 @@ struct KagitAlanHomeView: View {
             }
         }
         .background(Kagit.paper)
-        .sheet(isPresented: $showSettings) {
+        .fullScreenCover(isPresented: $showSettings) {
             if let alan {
                 AlanSettingsView(alanID: alan.id)
             }
@@ -614,10 +614,11 @@ struct KagitAlanHomeView: View {
                     memberFaces(alan)
                     alanTools
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, KagitSpace.gutter)
                 .padding(.top, 18)
                 .padding(.bottom, KODEChromeMetrics.tabBarClearance + 36)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .ignoresSafeArea(edges: .top)
     }
@@ -634,23 +635,28 @@ struct KagitAlanHomeView: View {
                     showSettings = true
                 }
             } label: {
-                ZStack {
-                    if let coverImage {
-                        Image(uiImage: coverImage)
-                            .resizable()
-                            .scaledToFill()
-                        LinearGradient(
-                            colors: [.clear, Color(hex: "1C1612").opacity(0.62)],
-                            startPoint: .center,
-                            endPoint: .bottom
-                        )
-                    } else {
-                        LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 196)
+                    .overlay {
+                        if let coverImage {
+                            Image(uiImage: coverImage)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 196)
-                .clipped()
+                    .overlay {
+                        if coverImage != nil {
+                            LinearGradient(
+                                colors: [.clear, Kagit.ink.opacity(0.62)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                        }
+                    }
+                    .clipped()
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("alan.cover")
@@ -675,7 +681,9 @@ struct KagitAlanHomeView: View {
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity)
         .frame(height: 196)
         .clipped()
         .accessibilityElement(children: .contain)
@@ -835,21 +843,24 @@ struct KagitAlanHomeView: View {
     }
 
     private func memberFaces(_ alan: KodeAlan) -> some View {
-        HStack(spacing: 8) {
-            ForEach(visibleMembers(alan)) { member in
-                let contact = model.contacts.first(where: { $0.id == member.id })
-                let character = member.id == model.kodeID
-                    ? model.activeSparkCharacter
-                    : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
-                KagitPersonFace(
-                    personID: member.id,
-                    name: member.displayName,
-                    character: character,
-                    avatarSize: 36
-                )
+        // Çerçeveli yüz, 36 pt delikten geniştir. Sıra ekranı genişletmesin diye yatay kayar.
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(visibleMembers(alan)) { member in
+                    let contact = model.contacts.first(where: { $0.id == member.id })
+                    let character = member.id == model.kodeID
+                        ? model.activeSparkCharacter
+                        : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
+                    KagitPersonFace(
+                        personID: member.id,
+                        name: member.displayName,
+                        character: character,
+                        avatarSize: 36
+                    )
+                }
             }
+            .padding(.top, 4)
         }
-        .padding(.top, 4)
     }
 
     private var alanTools: some View {
@@ -1240,7 +1251,7 @@ struct KagitSenHomeView: View {
                         powerRow
                         row("Diğer ayarlar", "hesap, görünüm") { showAllSettings = true }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, KagitSpace.gutter)
                     .padding(.top, 16)
                     .padding(.bottom, KODEChromeMetrics.tabBarClearance)
                 }

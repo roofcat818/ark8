@@ -1067,23 +1067,26 @@ struct AlanSettingsView: View {
                         identityPreview(alan)
                         genelCard(alan)
                     }
-                    if !embedded {
-                        Text("Görünüm")
-                            .font(.headline)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 8)
-                    }
                     identityEditor(alan)
                     if !embedded { roomsCard(alan) }
+                    if !embedded { membersCard(alan) }
                     DisclosureGroup("Bildirimler") { notifyCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
+                        .padding(.top, 8)
                     DisclosureGroup("Alan Kodi") { alanKodiCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
                     DisclosureGroup("Alan işlemleri") { dangerCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
                         .padding(.bottom, 12)
                 }
-                .padding(.vertical, embedded ? 0 : 12)
+                .padding(.vertical, embedded ? 0 : 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
             }
@@ -1101,21 +1104,36 @@ struct AlanSettingsView: View {
     private var settingsChrome: some View {
             settingsScroll
             .background {
-                if embedded { Color.clear } else { KozBackdrop() }
+                if embedded { Color.clear } else { Kagit.paper }
             }
             .navigationTitle(embedded ? "" : "Alan ayarları")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Koz.surface, for: .navigationBar)
+            .toolbarBackground(Kagit.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 if !embedded {
-                    ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { dismiss() } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
+                                .frame(width: 34, height: 34)
+                                .background(Circle().fill(Kagit.sheet))
+                                .overlay(Circle().stroke(Kagit.line, lineWidth: 1))
+                        }
+                        .accessibilityLabel("Geri")
+                    }
                 }
                 if isAdmin {
                     ToolbarItem(placement: .confirmationAction) {
-                        KODESaveButton(saved: profileSaved) {
-                            saveProfile()
-                        }
+                        Button(profileSaved ? "Kaydedildi" : "Kaydet") { saveProfile() }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Kagit.sheet)
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(Kagit.clay)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .disabled(profileSaved)
                     }
                 }
             }
@@ -1300,25 +1318,26 @@ extension AlanSettingsView {
                 Button {
                     if isAdmin { showCoverPicker = true }
                 } label: {
-                    Group {
-                        if let coverImage {
-                            Image(uiImage: coverImage)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 196)
+                        .overlay {
+                            if let coverImage {
+                                Image(uiImage: coverImage)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            }
                         }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 196)
-                    .clipped()
-                    .overlay {
-                        LinearGradient(
-                            colors: [.clear, Color(hex: "1C1612").opacity(0.62)],
-                            startPoint: .center,
-                            endPoint: .bottom
-                        )
-                    }
+                        .overlay {
+                            LinearGradient(
+                                colors: [.clear, Kagit.ink.opacity(0.62)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                        }
+                        .clipped()
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("alan.settings.cover")
@@ -1360,6 +1379,7 @@ extension AlanSettingsView {
                 }
                 .padding(14)
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 196)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             if isAdmin {
@@ -1374,17 +1394,57 @@ extension AlanSettingsView {
     }
 
     private func genelCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Genel") {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Ad")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
                 TextField("Ad", text: $nameDraft)
-                    .disabled(!isAdmin)
-                KODEHairline()
-                TextField("Açıklama", text: $detailDraft, axis: .vertical)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
                     .disabled(!isAdmin)
             }
-            .padding(14)
-            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Kagit.sheet)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            HStack {
+                Text("Davet kodu")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
+                Text(alan.inviteCode.isEmpty ? "açık" : alan.inviteCode)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Kagit.sheet)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture {
+                UIPasteboard.general.string = alan.inviteCode
+                model.toast = "Kopyalandı"
+            }
+
+            if isAdmin || !detailDraft.isEmpty {
+                TextField("Açıklama", text: $detailDraft, axis: .vertical)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Kagit.ink)
+                    .disabled(!isAdmin)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
+                    .background(Kagit.sheet)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
         }
+        .padding(.horizontal, KagitSpace.gutter)
+        .padding(.bottom, 8)
     }
 
     private var ownsMistik: Bool {
@@ -1542,63 +1602,107 @@ extension AlanSettingsView {
     }
 
     private func roomsCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Odalar") {
-            VStack(spacing: 0) {
-                ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
-                    HStack(spacing: 10) {
-                        Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
-                            .foregroundStyle(model.palette.accent)
-                            .frame(width: 22)
-                        Text(alanRoomDisplayName(room.name)).foregroundStyle(model.palette.text)
-                        Spacer()
-                        if canModerate {
-                            Button {
-                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .frame(width: 32, height: 32)
-                            }
-                            .disabled(index == 0)
-                            .opacity(index == 0 ? 0.35 : 1)
-                            .accessibilityLabel("Yukarı taşı")
-                            Button {
-                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .frame(width: 32, height: 32)
-                            }
-                            .disabled(index == alan.rooms.count - 1)
-                            .opacity(index == alan.rooms.count - 1 ? 0.35 : 1)
-                            .accessibilityLabel("Aşağı taşı")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ODALAR")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.96)
+                .foregroundStyle(Kagit.muted)
+                .padding(.horizontal, 2)
+                .padding(.top, 8)
+            ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
+                HStack(spacing: 10) {
+                    Text(room.isVoice ? alanRoomDisplayName(room.name) : "# \(alanRoomDisplayName(room.name))")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                    Spacer()
+                    Text(room.isVoice ? "ses" : "metin")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
+                    if canModerate {
+                        Button {
+                            model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Kagit.muted)
+                                .frame(width: 28, height: 28)
                         }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: KODESpace.listMinRow)
-                    .contextMenu {
-                        if isAdmin {
-                            Button("Yeniden adlandır") {
-                                renameDraft = room.name
-                                renameRoom = room
-                            }
-                            Button("Sil", role: .destructive) { deleteRoom = room }
+                        .disabled(index == 0)
+                        .opacity(index == 0 ? 0.35 : 1)
+                        .accessibilityLabel("Yukarı taşı")
+                        Button {
+                            model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Kagit.muted)
+                                .frame(width: 28, height: 28)
                         }
+                        .disabled(index == alan.rooms.count - 1)
+                        .opacity(index == alan.rooms.count - 1 ? 0.35 : 1)
+                        .accessibilityLabel("Aşağı taşı")
                     }
-                    KODEHairline()
                 }
-                if canModerate, alan.rooms.count < KodeLimits.roomsPerAlanMax {
-                    HStack {
-                        Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
-                        Spacer()
-                        Button("Ses odası ekle") { roomKind = "voice"; showAddRoom = true }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .background(Kagit.sheet)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contextMenu {
+                    if isAdmin {
+                        Button("Yeniden adlandır") {
+                            renameDraft = room.name
+                            renameRoom = room
+                        }
+                        Button("Sil", role: .destructive) { deleteRoom = room }
                     }
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-                    .padding(14)
                 }
             }
+            if canModerate, alan.rooms.count < KodeLimits.roomsPerAlanMax {
+                HStack {
+                    Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
+                    Spacer()
+                    Button("Ses odası ekle") { roomKind = "voice"; showAddRoom = true }
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Kagit.pine)
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+            }
         }
+        .padding(.horizontal, KagitSpace.gutter)
+    }
+
+    private func membersCard(_ alan: KodeAlan) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ÜYELER")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.96)
+                .foregroundStyle(Kagit.muted)
+                .padding(.horizontal, 2)
+                .padding(.top, 8)
+            ForEach(alan.members) { member in
+                Button { selectedMember = member } label: {
+                    HStack {
+                        Text(member.displayName)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(Kagit.ink)
+                        Spacer()
+                        Text(member.role.turkishLabel)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Kagit.muted)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
+                    .background(Kagit.sheet)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, KagitSpace.gutter)
+        .padding(.bottom, 8)
     }
 
     private func inviteCard(_ alan: KodeAlan) -> some View {

@@ -51,21 +51,98 @@ Gelen aramada arayanın giydiği kıyafet mini profil kartı olarak çıkar: kap
 
 Boş sohbet, dolu sohbet ekranının boş halidir. Aynı başlık, aynı yazı çubuğu, aynı yerleşim.
 
+## Sohbet yazı çubuğu ve Lightning
+
+Bu kararlar Sohbet ve Alan sohbet aşamaları içindir. Bu aşamada sohbet ekranı kurulmaz.
+
+Her sohbet yazı çubuğunda emoji, GIF ve çıkartma durur: bire bir sohbet, grup, Alan odası / `#kanal`, Masa sohbeti. Üçü de depodaki mevcut paketleri açar. Sistem emojisi, yeni emoji çizimi ve yeni çıkartma paketi kullanılmaz.
+
+GIF mevcut KLIPY çekmecesidir. Çıkartma mevcut Spark çekmecesidir; Mıstık çekmecesinin kâğıt maketi `ui-29`dur. Sahip örneği “ui-27 Mıstık çekmecesi” dedi; pakette `ui-27` yeni ankettir, çekmece `ui-29`dur.
+
+### KODE emoji paketi
+
+Yazı çubuğundaki emoji düğmesi `EmojiStickerDrawer`ı açar. Çizimler `KODEEmojiStore` üzerinden `KODEEmojiGlyph` ile gelir. Ayarlardaki “KODE Emoji” anahtarı varsayılan açıktır; kapanınca aynı karakterler iPhone görünümüne düşer. Sohbet aşaması paketi kaynak olarak korur, yerine sistem klavyesi koymaz.
+
+- `kode/ios/KODE/KODEEmoji/emoji.pack` — paketlenmiş WebP görseller, 72 px; 301 emoji için ayrıca 180 px
+- `kode/ios/KODE/KODEEmoji/index.json` — Unicode 18.0, 3964 emoji, 9 grup: Yüzler, İnsanlar, Doğa, Yiyecek, Seyahat, Aktiviteler, Nesneler, Semboller, Bayraklar
+- `kode/ios/KODE/KODEEmoji/Licenses/` — Fluent MIT, Noto Apache 2.0, bayrak lisansı
+- `kode/ios/tools/kode-emoji/` — paketi üretir. `custom/` içindeki tek KODE’ye özel kayıt KKTC bayrağıdır
+- `kode/ios/KODE/EmojiCatalog.swift` — seçici kategorileri; paket okunamazsa kısa yedek liste
+- `kode/ios/KODE/KODEEmojiRenderer.swift` — `KODEEmojiStore`, `KODEEmojiGlyph`
+- `kode/ios/KODE/KODEEmojiAnimationViews.swift` — hareketli emoji
+- `kode/ios/Packages/KODECore/Sources/KODECore/KODEEmojiIndex.swift` — dizin ve `KODEEmojiAnimation`
+- `kode/ios/Packages/KODECore/Sources/KODECore/KODEEmojiMotion.swift` — hareket
+- `kode/ios/Packages/KODECore/Sources/KODECore/EmojiSearch.swift` — arama
+- `kode/ios/KODE/ChatPickerPanel.swift` — `EmojiStickerDrawer`
+- `kode/ios/KODE/SettingsViews.swift` — “KODE Emoji” anahtarı
+- `kode/ios/KODE/Models.swift` — `settings.kodeEmoji`
+
+`kode-yedek` içinde `emoji.pack` yoktur. Emoji işinin eski kaydı `kode-yedek/kod/build48/kode-spark-emoji.bundle`dır.
+
+### Spark avatar çıkartma paketleri
+
+Çıkartma düğmesi `SparkStickerPickerDrawer`ı açar. Her Spark avatarının kendi paketi vardır. Göndermek için o avatarın mağaza kalemi `ownedSparkItems` içinde olmalıdır. `KODEStickerWire.canSend(pack:ownedItems:)` bunu `character.storeItemID` ile denetler. Eski genel `spark_avatar` kalemi Mıstık paketini açmaz.
+
+Çekmece bütün karakterleri gösterir. Sahip olunmayan paket kilitlidir: yüz soluk, kilit işareti, “çıkartmaları kilitli”. Gönderim `AppModelMessaging`, `AppModelSocial` ve grup yazı çubuğunda aynı kapıdan geçer. Sahip değilse ileti gitmez.
+
+| Paket | Kapı | Katalog | Görseller |
+|---|---|---|---|
+| Mıstık | `spark_avatar_mistik` | `MistikSticker.current` 10 + `legacy` 10 | `MistikSticker_01-selam` … `MistikSticker_10-gag`, eski paket `MistikPose_*` |
+| Duman | `spark_avatar_duman` | `SparkSticker.dumanAll` | `DumanSticker_01-selam` … `DumanSticker_10-gag` |
+| Pera | `spark_avatar_pera` | `SparkSticker.peraAll` | `PeraSticker_01-selam` … `PeraSticker_10-gag` |
+| Kaptan Tuş | `spark_avatar_kaptan` | `SparkSticker.kaptanAll` | `KaptanPose_kaptan`, `piyano`, `alkis`, `dalgali`, `sok`, `dil`, `selam`, `kahkaha`, `bekle`, `kactim` |
+| Löp | `spark_avatar_lop` | `SparkSticker.lopAll` | `LopSticker_01-selam` … `LopSticker_10-gag` |
+| Minder | `spark_avatar_minder` | `SparkSticker.minderAll` | `MinderSticker_01-selam` … `MinderSticker_10-gag` |
+| Sakal | `spark_avatar_sakal` | `SparkSticker.sakalAll` | `SakalSticker_01-selam` … `SakalSticker_10-gag` |
+
+Katalog: `kode/ios/Packages/KODECore/Sources/KODECore/SparkStore.swift` (`MistikSticker`, `SparkSticker`, `KODEStickerWire`) ve Löp / Minder / Sakal için `kode/ios/Packages/KODECore/Sources/KODECore/OzelSparkCharacters.swift`. Görseller: `kode/ios/KODE/Assets.xcassets/`. Sahiplik: `kode/ios/KODE/AppModelSpark.swift` `ownsSparkCharacter`. Tel: `[[kode:sticker:paket:id]]`.
+
+`kode-yedek` içinde çıkartma PNG’si yoktur. Çizim betikleri: `kode-yedek/cizim-31-aralik/animasyon/scripts/export_stickers.py`, `fix_duman_stickers.py`, `cleanup_stickers_r2.py`.
+
+`EmojiCatalog.swift` içindeki `KODEStickers` SF Symbol listesidir. Sohbet yazı çubuğu bunu kullanmaz.
+
+Mevcut dosyalar, sohbet aşaması bunları korur:
+
+- `kode/ios/KODE/ChatScreen.swift` — bire bir yazı çubuğu, emoji, `GIFDrawer`, çıkartma
+- `kode/ios/KODE/ThreadChatViews.swift` — grup yazı çubuğu, emoji, GIF ve çıkartma
+- `kode/ios/KODE/AlanViews.swift` — Alan odası yazı çubuğu, emoji, GIF ve çıkartma
+- `kode/ios/KODE/ChatPickerPanel.swift` — `EmojiStickerDrawer`, `SparkStickerPickerDrawer`
+- `kode/ios/KODE/KlipyClient.swift` — KLIPY GIF istemcisi
+
+Lightning yalnız düzenli bire bir sohbettedir. Grup, Alan odası ve Masa Lightning göstermez. Her Spark avatarının kendi Lightning animasyonu ve ikonu vardır. Güç tasarrufu Lightning gösterisini durdurmaz. Sohbet aşaması bu kodu ve varlıkları olduğu gibi korur:
+
+- `kode/ios/KODE/ConveniencePack.swift` — `NudgeComposerButton`
+- `kode/ios/KODE/SparkCharacterViews.swift` — `SparkVibrationIcon`, `SparkNudgeFloodOverlay`
+- `kode/ios/KODE/MistikAvatarViews.swift` — `MistikVibrationIcon`, `MistikNudgeFloodOverlay`
+- `kode/ios/KODE/RareSparkCharacterViews.swift` — `KaptanNudgeShowOverlay`
+- `kode/ios/KODE/OzelSparkCharacterViews.swift` — `LopNudgeShowOverlay`, `MinderNudgeShowOverlay`, `SakalNudgeShowOverlay`
+- `kode/ios/KODE/DesignSystem.swift` — `NudgeBurstOverlay`, `LightningStormOverlay`, `NudgeSystemLine`
+- `kode/ios/KODE/RootView.swift` — Lightning katmanı, `NudgeShakeModifier`
+- `kode/ios/KODE/ChatScreen.swift` — bire bir sohbet Lightning satırı ve sarsıntı
+- `kode/ios/KODE/AppModelMessaging.swift` — `sendNudge`
+- `kode/ios/KODE/Models.swift` — `NudgeBurstState`, ileti türü `nudge`
+- `kode/ios/KODE/fx-nudge.wav` — Lightning sesi
+- `kode/ios/Packages/KODECore/Sources/KODECore/NudgePolicy.swift` — Lightning aralığı
+- `kode/ios/KODE/SettingsViews.swift` — Lightning izni
+
 ## Canlı Masa ve çember
 
 Çember, Sahne’deki arkadaş grubu ekranıdır. Masa ile ilgisi yoktur.
 
 Canlı Masa’nın kabul hedefi `ui-31`dir. Bu aşamada Masa kurulmaz; kararlar Masa aşaması içindir.
 
-`ui-31` genişletilmiş Canlı Masa’dır: üstte koltuklar çemberde durur, altında Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti akar.
+`ui-31` genişletilmiş Canlı Masa’dır: üstte koltuklar çemberde durur, altında yuvarlak kâğıt düğmeler, altta `#genel` sohbeti akar.
 
 Masa aşamasında kapanan sahip kararları:
 
 1. Koltukları bağlayan çember çizgisi daha görünür olur. Renk ve kalınlık kâğıt paletinde güçlenir.
 2. Koltuklar mevcut Spark çerçevesini mevcut ölçüde kullanır.
 3. Konuşma göstergesi, çerçevenin arkasında duran yumuşak bir ışık halkasıdır. Halka konuşanın ses düzeyine göre nabız atar. Çerçeve çizimi değişmez.
+4. `ui-31`deki Sessiz düğmesinin dolu noktası kalkar. İkon net mikrofon / mikrofon-üstü-çizgi olur ve sessiz durumunu gösterir.
+5. Kamera ve Ekran paylaş düğmeleri eklenir. Sıra: Sessiz, Kamera, Ekran paylaş, Hoparlör, Küçült, Ayrıl. Altı düğme 390 pt genişlikte aynı sıraya sığar: yan boşluk 16, sütun yaklaşık 60, daire 44, etiket 10 pt. En uzun etiket “Ekran paylaş”tır. Sığmazsa o etiket iki satıra iner; düğme düşmez.
+6. Eski notlar ekran paylaşımını bekletmişti. Sahip düğmenin durmasını istedi. Masa aşamasında Ekran paylaş mevcut akışa bağlanır: `toggleCallScreenShare`, `BroadcastPickerButton`, `ScreenShareViewer`. Kod: `kode/ios/KODE/AppModelCalls.swift`, `kode/ios/KODE/AlanSahneViews.swift`, `kode/ios/KODE/RootView.swift`.
 
-Küçültülmüş Masa `ui-32`dir: oda sohbetinin üstünde ince şerit, yüzler ve Aç.
+Küçültülmüş Masa `ui-32`dir: oda sohbetinin üstünde ince şerit, yüzler ve Aç. Masa sohbetinin yazı çubuğunda da KODE emoji paketi, GIF ve sahip olunan Spark çıkartma paketleri durur. Lightning Masa’da yoktur.
 
 ## Emekli
 
@@ -116,9 +193,9 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 |---|---|---|
 | ui-01 Kapılar | kâğıt maket | Harita |
 | ui-02 Sohbet listesi | kâğıt maket | Bu aşamanın Sohbet evi |
-| ui-03 Sohbet | kâğıt maket | Sonraki aşama |
+| ui-03 Sohbet | kâğıt maket | Sonraki aşama. Yazı çubuğunda KODE emoji, GIF ve Spark çıkartma. Lightning yalnız bire bir sohbette |
 | ui-04 Alan evi | kâğıt maket | Bu aşamanın Alan evi. Üst bant Alan kapağını, işaret Alan fotoğrafını gösterir |
-| ui-05 Alan odası | kâğıt maket | Sonraki aşama |
+| ui-05 Alan odası | kâğıt maket | Sonraki aşama. Yazı çubuğunda KODE emoji, GIF ve Spark çıkartma. Lightning yok |
 | ui-06 Arama | kâğıt maket | Sonraki aşama |
 | ui-07 Sen | kâğıt maket | Bu aşamanın Sen evi. Kahraman çerçevesiz kalır |
 | ui-08 Sahne | kâğıt maket | Bu aşamanın Sahne evi |
@@ -142,9 +219,9 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-26 Medya | kâğıt maket | |
 | ui-27 Yeni anket | kâğıt maket | |
 | ui-28 Hikâye izleyici | emekli | Çizildi, yapılmaz |
-| ui-29 Çıkartma çekmecesi | kâğıt maket | |
+| ui-29 Çıkartma çekmecesi | kâğıt maket | Mıstık çekmecesi. Her sohbet yazı çubuğu mevcut Spark paketlerini açar; paket avatar sahibine kilitlidir |
 | ui-30 Boş sohbet | kâğıt maket | Dolu sohbetle aynı kabuk |
-| ui-31 Canlı Masa + sohbet | kâğıt maket | Masa aşamasının hedefi. Üstte çember koltuk, Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti |
+| ui-31 Canlı Masa + sohbet | kâğıt maket | Masa aşamasının hedefi. Üstte çember koltuk. Düğmeler: Sessiz, Kamera, Ekran paylaş, Hoparlör, Küçült, Ayrıl. Altta `#genel` sohbeti |
 | ui-32 Küçük Masa | kâğıt maket | Oda sohbetinin üstündeki küçültülmüş Masa şeridi |
 | ui-33 Çember | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi. Masa değildir |
 | ui-34 Sahne ziyareti | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi. Alan düğmesi makette yok; sahip kararı duruyor |
@@ -175,8 +252,8 @@ Sahne evi örnek sahne verisini `-KODEKagitSahneSample` veya kabul çekimi `-KOD
 ## Aşama sırası
 
 1. Belge, krom, dört ev, emekli girişler. Bu aşama. Sahne evi ui-08. Karakter seçimi Sahne sekmesine ilk giriştedir.
-2. Sohbet içi, boş sohbet, kişiler, aramalar, grup. `ui-03`, `ui-19`–`ui-22`, `ui-26`, `ui-27`, `ui-29`, `ui-30`.
-3. Alan odası, ayarlar, Masa. `ui-05`, `ui-23`, `ui-31`, `ui-32`. Masa hedefi `ui-31`: üstte çember koltuk, Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti. Küçültülmüş Masa `ui-32` oda sohbetinin üstündedir. Çember çizgisi kâğıt paletinde daha görünür olur. Koltuklar mevcut Spark çerçevesini mevcut ölçüde kullanır. Konuşma, çerçevenin arkasında ses düzeyine göre nabız atan yumuşak ışık halkasıdır; çerçeve çizimi değişmez.
+2. Sohbet içi, boş sohbet, kişiler, aramalar, grup. `ui-03`, `ui-19`–`ui-22`, `ui-26`, `ui-27`, `ui-29`, `ui-30`. Her yazı çubuğunda mevcut KODE emoji paketi, GIF ve sahip olunan Spark çıkartma paketleri. Sistem emojisi ve yeni paket yok. Lightning yalnız bire bir sohbette; mevcut animasyon ve ikon dosyaları korunur.
+3. Alan odası, ayarlar, Masa. `ui-05`, `ui-23`, `ui-31`, `ui-32`. Masa hedefi `ui-31`: üstte çember koltuk, Sessiz / Kamera / Ekran paylaş / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti. Küçültülmüş Masa `ui-32` oda sohbetinin üstündedir. Çember çizgisi kâğıt paletinde daha görünür olur. Koltuklar mevcut Spark çerçevesini mevcut ölçüde kullanır. Konuşma, çerçevenin arkasında ses düzeyine göre nabız atan yumuşak ışık halkasıdır; çerçeve çizimi değişmez. Alan odası ve Masa yazı çubuğunda KODE emoji paketi, GIF ve Spark çıkartma paketleri durur. Lightning bu ekranlarda yoktur.
 4. Arama ve gelen arama. `ui-06`, `ui-18b`.
 5. Sahne çemberi, ziyaret, iz, Sahne ilk giriş seçiminin tam ekranı. `ui-33`, `ui-34`, `ui-35`. Sunucu bu aşamada gerekir.
 6. Görevler. `ui-25`.
