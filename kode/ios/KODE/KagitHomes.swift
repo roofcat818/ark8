@@ -521,18 +521,42 @@ struct KagitSohbetHomeView: View {
 
 struct KagitAlanTabView: View {
     @EnvironmentObject var model: AppModel
+    @State private var showAlanlar = false
 
     var body: some View {
-        if model.alanlar.isEmpty || model.showsAlanList {
-            KagitAlanHomeView()
-        } else {
-            AlanCanliSahneView()
+        Group {
+            if showAlanlar, !model.alanlar.isEmpty, model.showsAlanList {
+                KagitAlanlarListView(
+                    onClose: { showAlanlar = false },
+                    onOpen: { alan in
+                        model.rememberVisitedAlan(alan.id)
+                        model.latestAlanIsNew = false
+                        showAlanlar = false
+                    }
+                )
+            } else if model.alanlar.isEmpty || model.showsAlanList {
+                KagitAlanHomeView(onOpenAlanlar: { showAlanlar = true })
+            } else {
+                AlanCanliSahneView()
+            }
+        }
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-KODEKagitAlanlar") {
+                showAlanlar = true
+            }
+        }
+        .onChange(of: model.alanListResetTick) { _, _ in
+            showAlanlar = false
+        }
+        .onChange(of: model.showsAlanList) { _, list in
+            if !list { showAlanlar = false }
         }
     }
 }
 
 struct KagitAlanHomeView: View {
     @EnvironmentObject var model: AppModel
+    var onOpenAlanlar: () -> Void = {}
     @State private var showSettings = false
     @State private var showCreate = false
     @State private var showJoin = false
@@ -544,7 +568,12 @@ struct KagitAlanHomeView: View {
     @State private var coverPickerItem: PhotosPickerItem?
     @State private var coverCropItem: AlanCoverCropItem?
 
-    private var alan: KodeAlan? { model.orderedAlanlar().first }
+    private var alan: KodeAlan? {
+        if let id = model.lastVisitedAlanID, let match = model.alanlar.first(where: { $0.id == id }) {
+            return match
+        }
+        return model.alanSelectorAlan ?? model.orderedAlanlar().first
+    }
 
     var body: some View {
         Group {
@@ -680,6 +709,22 @@ struct KagitAlanHomeView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Alan ayarları")
                 Spacer()
+                Button(action: onOpenAlanlar) {
+                    HStack(spacing: 4) {
+                        Text("Alanlar")
+                            .font(.system(size: 12, weight: .bold))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(Kagit.sheet)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Kagit.ink.opacity(0.28))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("alan.switcher")
+                .accessibilityLabel("Alanlar")
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
@@ -869,15 +914,8 @@ struct KagitAlanHomeView: View {
         HStack(spacing: 16) {
             Button("Alan oluştur") { showCreate = true }
             Button("Katıl") { showJoin = true }
-            if model.alanlar.count > 1 {
-                Menu("Alanlar") {
-                    ForEach(model.orderedAlanlar()) { item in
-                        Button(item.name) {
-                            model.pendingOpenAlanID = item.id
-                        }
-                    }
-                }
-            }
+            Button("Alanlar", action: onOpenAlanlar)
+                .accessibilityIdentifier("alan.list")
         }
         .font(.system(size: 13, weight: .bold))
         .foregroundStyle(Kagit.pine)
@@ -906,6 +944,235 @@ struct KagitAlanHomeView: View {
         model.pendingOpenAlanID = alan.id
         model.pendingOpenRoomID = room.id
         model.showsAlanList = false
+    }
+}
+
+/// Alan listesi. yeni-arayuz ayrı maket çizmedi; `SAYFA-ENVANTERI` ui-04 kalıbını ister:
+/// Alan satırı, oluştur, katıl. Satır kapak küçük resmi, Alan fotoğrafı, ad, üye, Masa ve okunmamış taşır.
+struct KagitAlanlarListView: View {
+    @EnvironmentObject var model: AppModel
+    var onClose: () -> Void
+    var onOpen: (KodeAlan) -> Void
+    @State private var showCreate = false
+    @State private var showJoin = false
+    @State private var nameDraft = ""
+    @State private var codeDraft = ""
+    @State private var inviteAlan: KodeAlan?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(model.orderedAlanlar()) { alan in
+                        alanRow(alan)
+                    }
+                    actions
+                }
+                .padding(.horizontal, KagitSpace.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, KODEChromeMetrics.tabBarClearance + 24)
+            }
+        }
+        .background(Kagit.paper)
+        .alert("Alan oluştur", isPresented: $showCreate) {
+            TextField("Alan adı", text: $nameDraft)
+            Button("Oluştur") {
+                let name = nameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                model.createAlan(name: name)
+                if let created = model.alanSelectorAlan {
+                    onOpen(created)
+                }
+            }
+            Button("Vazgeç", role: .cancel) {}
+        }
+        .alert("Bağlantı ile katıl", isPresented: $showJoin) {
+            TextField("Davet kodu", text: $codeDraft)
+            Button("Katıl") {
+                let code = codeDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !code.isEmpty else { return }
+                model.joinAlan(code: code)
+            }
+            Button("Vazgeç", role: .cancel) {}
+        }
+        .sheet(item: $inviteAlan) { alan in
+            KozAlanInviteView(alan: alan)
+                .environmentObject(model)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button(action: onClose) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+                    .background(Kagit.sheet)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Kagit.line, lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Alan evi")
+            Text("Alanlar")
+                .font(.system(size: 28, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+            Spacer()
+        }
+        .padding(.horizontal, KagitSpace.gutter)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
+    }
+
+    private func alanRow(_ alan: KodeAlan) -> some View {
+        let unread = model.alanUnreadCount(alan)
+        let seated = masaCount(alan)
+        let current = (model.lastVisitedAlanID ?? model.alanSelectorAlan?.id ?? model.orderedAlanlar().first?.id) == alan.id
+        return Button {
+            onOpen(alan)
+        } label: {
+            HStack(spacing: 12) {
+                alanThumb(alan, live: seated > 0)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(alan.name)
+                            .font(KagitFont.row)
+                            .foregroundStyle(Kagit.ink)
+                            .lineLimit(1)
+                        if current {
+                            Text("açık")
+                                .font(KagitFont.micro)
+                                .foregroundStyle(Kagit.pine)
+                        }
+                    }
+                    Text(rowDetail(alan, seated: seated))
+                        .font(KagitFont.preview)
+                        .foregroundStyle(Kagit.muted)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if unread > 0 {
+                    Text(unread > 99 ? "99+" : "\(unread)")
+                        .font(KagitFont.unread)
+                        .foregroundStyle(Kagit.sheet)
+                        .padding(.horizontal, 6)
+                        .frame(minWidth: 20, minHeight: 20)
+                        .background(Capsule().fill(Kagit.clay))
+                }
+            }
+            .padding(12)
+            .background(Kagit.sheet)
+            .overlay(
+                RoundedRectangle(cornerRadius: KagitRadius.rowCard, style: .continuous)
+                    .stroke(seated > 0 ? Kagit.pine.opacity(0.45) : Kagit.line, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: KagitRadius.rowCard, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("alan.row.\(alan.id)")
+        .accessibilityLabel(alan.name)
+        .contextMenu {
+            if model.isAlanPinned(alan.id) {
+                Button("Sabitlemeyi kaldır") { model.unpinAlan(alan.id) }
+            } else {
+                Button("Başa sabitle") { model.pinAlanToFront(alan.id) }
+            }
+            Button(model.isAlanMuted(alan) ? "Sesi Aç" : "Sessize Al") {
+                model.muteAlan(alan, muted: !model.isAlanMuted(alan))
+            }
+            if model.canInviteToAlan(alan) {
+                Button("Davet et") { inviteAlan = alan }
+            }
+        }
+    }
+
+    private func alanThumb(_ alan: KodeAlan, live: Bool) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if let image = alanCoverImage(alan) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .frame(width: 72, height: 48)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            alanPhoto(alan)
+                .padding(.leading, 4)
+                .padding(.bottom, 2)
+            if live {
+                Circle()
+                    .fill(Kagit.online)
+                    .frame(width: 12, height: 12)
+                    .overlay(Circle().stroke(Kagit.sheet, lineWidth: 2))
+                    .padding(.trailing, 4)
+                    .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+        }
+        .frame(width: 72, height: 52)
+    }
+
+    private func alanPhoto(_ alan: KodeAlan) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.sheet)
+            if let data = alan.iconJPEG, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Text(String(alan.name.prefix(1)).uppercased())
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(Kagit.pine)
+            }
+        }
+        .frame(width: 28, height: 28)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Kagit.paper, lineWidth: 2))
+    }
+
+    private func alanCoverImage(_ alan: KodeAlan) -> UIImage? {
+        if let image = model.displayedAlanCoverImage(alan) { return image }
+        guard let data = model.displayedAlanCover(alan) ?? alan.coverJPEG else { return nil }
+        return UIImage(data: data)
+    }
+
+    private func masaCount(_ alan: KodeAlan) -> Int {
+        let sample = ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs")
+        if sample, alan.name == "Kod Ekibi" { return 3 }
+        let preview = model.masaPreviewIdentities(for: alan).count
+        if preview > 0 { return preview }
+        guard let room = model.masaRoom(for: alan) else { return 0 }
+        let key = model.alanRoomKey(alanID: alan.id, roomID: room.id)
+        return model.demoRoomOccupancy[key]?.identities.count
+            ?? model.demoRoomOccupancy[room.id]?.identities.count
+            ?? 0
+    }
+
+    private func rowDetail(_ alan: KodeAlan, seated: Int) -> String {
+        var parts = ["\(alan.members.count) üye"]
+        if seated > 0 {
+            parts.append("Masa · \(seated)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            Button("Alan oluştur") { showCreate = true }
+                .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 44, radius: 14))
+                .accessibilityIdentifier("alan.create")
+            Button("Katıl") { showJoin = true }
+                .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
+                .accessibilityIdentifier("alan.join")
+        }
+        .padding(.top, 8)
     }
 }
 

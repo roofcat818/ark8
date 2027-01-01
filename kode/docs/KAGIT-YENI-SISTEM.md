@@ -47,6 +47,8 @@ Avatar görünen her yerde mevcut Spark çerçevesi, mevcut ölçü ve oranıyla
 
 Alan evinin üst bandı Alan kapağını ve Alan fotoğrafını gösterir. Kapak yoksa `ui-04` pine geçişi kalır. Yönetici kapağa veya fotoğrafa dokununca doğrudan değişir. Alan ayarlarında Alan kapağı ve Alan fotoğrafı üstte büyük durur. Dokununca doğrudan değişir. Ayrı bir değiştir düğmesi yoktur.
 
+Alan listesinin ayrı kâğıt maketi yoktur. `SAYFA-ENVANTERI.md` bu sayfayı `ui-04` kalıbı sayar: Alan satırı, oluştur, katıl. `EKRANLAR.md` `ui-04`ün `AlanlarView` yerine geçtiğini yazar; `ui-05` oda sohbeti, `ui-24` Canlı Masa’dır. Liste Alan evindeki Alanlar düğmesinden açılır. Satır kapak küçük resmi, Alan fotoğrafı, ad, üye sayısı, canlı Masa ve okunmamışı gösterir. Oluştur, katıl ve davet mevcut `createAlan`, `joinAlan` ve `KozAlanInviteView` yolunu kullanır.
+
 Gelen aramada arayanın giydiği kıyafet mini profil kartı olarak çıkar: kapak arkada, poz çerçevenin içinde, seviye yuvada.
 
 Boş sohbet, dolu sohbet ekranının boş halidir. Aynı başlık, aynı yazı çubuğu, aynı yerleşim.
@@ -109,7 +111,7 @@ Mevcut dosyalar, sohbet aşaması bunları korur:
 - `kode/ios/KODE/ChatPickerPanel.swift` — `EmojiStickerDrawer`, `SparkStickerPickerDrawer`
 - `kode/ios/KODE/KlipyClient.swift` — KLIPY GIF istemcisi
 
-Lightning yalnız düzenli bire bir sohbettedir. Grup, Alan odası ve Masa Lightning göstermez. Her Spark avatarının kendi Lightning animasyonu ve ikonu vardır. Güç tasarrufu Lightning gösterisini durdurmaz. Sohbet aşaması bu kodu ve varlıkları olduğu gibi korur:
+Sahip kararı: Lightning yalnız düzenli bire bir sohbettedir. Grup, Alan odası ve Masa Lightning göstermez. Alan odası yazı çubuğundaki Masa Lightning düğmesi kalkar: `AlanLightningComposerButton` ve `sendAlanTableLightning`. Bire bir Lightning durur: `NudgeComposerButton`, `sendNudge`, `NudgeBurstOverlay`, `SparkNudgeFloodOverlay`. Eski Masa Lightning iletisi gelirse satır saklanır, gösteri oynamaz. Ayrı bir röle ucu yoktur; oda iletisi `alanLightning` türü olarak durur ve kullanılmaz. Her Spark avatarının kendi Lightning animasyonu ve ikonu vardır. Güç tasarrufu Lightning gösterisini durdurmaz. Sohbet aşaması bu kodu ve varlıkları olduğu gibi korur:
 
 - `kode/ios/KODE/ConveniencePack.swift` — `NudgeComposerButton`
 - `kode/ios/KODE/SparkCharacterViews.swift` — `SparkVibrationIcon`, `SparkNudgeFloodOverlay`
@@ -195,6 +197,7 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-02 Sohbet listesi | kâğıt maket | Bu aşamanın Sohbet evi |
 | ui-03 Sohbet | kâğıt maket | Sonraki aşama. Yazı çubuğunda KODE emoji, GIF ve Spark çıkartma. Lightning yalnız bire bir sohbette |
 | ui-04 Alan evi | kâğıt maket | Bu aşamanın Alan evi. Üst bant Alan kapağını, işaret Alan fotoğrafını gösterir |
+| Alan listesi | çizilmedi | `ui-04` kalıbı. Satır, oluştur, katıl. Ayrı maket yok |
 | ui-05 Alan odası | kâğıt maket | Sonraki aşama. Yazı çubuğunda KODE emoji, GIF ve Spark çıkartma. Lightning yok |
 | ui-06 Arama | kâğıt maket | Sonraki aşama |
 | ui-07 Sen | kâğıt maket | Bu aşamanın Sen evi. Kahraman çerçevesiz kalır |

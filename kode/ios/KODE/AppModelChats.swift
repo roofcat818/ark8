@@ -326,6 +326,41 @@ extension AppModel {
         if let icon = UIImage(named: "MistikAvatar_static")?.jpegData(compressionQuality: 0.9) {
             alanlar[0].iconJPEG = MediaSanitizer.alanIconJPEG(from: icon) ?? icon
         }
+        let geceMembers = Array(members.prefix(6))
+        var gece = KodeAlan(
+            id: "alan-gece-atolyesi",
+            name: "Gece Atölyesi",
+            key: Data(repeating: 8, count: 32),
+            inviteCode: "GECEATO",
+            members: geceMembers,
+            rooms: [
+                KodeAlanRoom(id: "gece-genel", name: "genel"),
+                KodeAlanRoom(id: "gece-ses", name: "Ses", kind: "voice")
+            ],
+            createdAt: now.addingTimeInterval(-3600)
+        )
+        if let cover = UIImage(named: "LopProfileCover")?.jpegData(compressionQuality: 0.86) {
+            gece.coverJPEG = cover
+        }
+        if let icon = UIImage(named: "PeraAvatar_static")?.jpegData(compressionQuality: 0.9) {
+            gece.iconJPEG = MediaSanitizer.alanIconJPEG(from: icon) ?? icon
+        }
+        alanlar.append(gece)
+        let geceThread = CallChrome.alanRoomContactID(alanID: gece.id, roomID: "gece-genel")
+        messages.append(
+            message("k-gece-1", thread: geceThread, text: "Kodi: Oylama 18:00'de kapanır.", outgoing: false, at: now.addingTimeInterval(-1800))
+        )
+        messages.append(
+            message("k-gece-2", thread: geceThread, text: "Atölye bu akşam açık.", outgoing: false, at: now.addingTimeInterval(-1700))
+        )
+        let kodThread = CallChrome.alanRoomContactID(alanID: "alan-kod-ekibi", roomID: "genel")
+        messages.append(
+            message("k-alan-1", thread: kodThread, text: "Oda açık. Gelen yazsın.", outgoing: false, at: now.addingTimeInterval(-200))
+        )
+        chatLastRead[kodThread] = now.addingTimeInterval(-400)
+        let geceVoice = alanRoomKey(alanID: "alan-kod-ekibi", roomID: "gece")
+        demoRoomOccupancy[geceVoice] = RosterSummary(room: geceVoice, count: 3, cameras: 0, identities: ["KODE-KAGIT-ECE", "KODE-KAGIT-ARDA", "KODE-KAGIT-LARA"])
+        demoRoomOccupancy["gece"] = demoRoomOccupancy[geceVoice]
         feedActivity = (0..<3).map { index in
             FeedActivityItem(
                 id: "kagit-note-\(index)",
@@ -339,6 +374,10 @@ extension AppModel {
             )
         }
         showsAlanList = true
+        lastVisitedAlanID = "alan-kod-ekibi"
+        latestAlanIsNew = false
+        UserDefaults.standard.set("alan-kod-ekibi", forKey: "kode.lastVisitedAlanID")
+        UserDefaults.standard.set(false, forKey: "kode.latestAlanIsNew")
         if let tabArg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-KODEKagitTab=") }) {
             switch tabArg.dropFirst("-KODEKagitTab=".count) {
             case "alan": selectedTab = 3

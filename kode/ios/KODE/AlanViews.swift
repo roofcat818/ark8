@@ -811,7 +811,6 @@ struct AlanRoomChatScreen: View {
                         .padding(.vertical, 4)
                         .overlay(Capsule().stroke(model.palette.hairline))
                 }
-                AlanLightningComposerButton(alan: alan, room: room)
                 if telsizSession.phase == .idle {
                     TelsizInlineButton(session: telsizSession)
                 }
@@ -873,30 +872,6 @@ struct AlanRoomChatScreen: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
-    }
-}
-
-private struct AlanLightningComposerButton: View {
-    @EnvironmentObject var model: AppModel
-    let alan: KodeAlan
-    let room: KodeAlanRoom
-
-    var body: some View {
-        let seated = model.isSeatedAtMasa(alanID: alan.id)
-        let targets = model.alanLightningTargets(alan)
-        let empty = targets.isEmpty
-        if seated {
-            Button {
-                model.sendAlanTableLightning(alan: alan, room: room)
-            } label: {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(empty ? Koz.dim : Koz.spark)
-                    .frame(width: 32, height: 32)
-            }
-            .disabled(empty)
-            .accessibilityLabel(empty ? "Masada kimse yok" : "Lightning")
-        }
     }
 }
 

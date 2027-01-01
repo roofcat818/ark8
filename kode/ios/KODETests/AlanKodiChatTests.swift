@@ -349,10 +349,7 @@ final class AlanKodiChatTests: XCTestCase {
         )
         model.alanlar = [alan]
         model.settings.nudgeEnabled = true
-        UserDefaults.standard.removeObject(forKey: "kode.alanLightning.played")
         let me = model.localCallIdentity
-        let senderIdentity = model.relayIdentity(for: senderKey.publicKey.rawRepresentation) ?? "deniz"
-        model.demoRoomOccupancy[model.alanRoomKey(alanID: alan.id, roomID: room.id)] = RosterSummary(room: room.id, count: 2, cameras: 0, identities: [me, senderIdentity])
         let mailbox = model.alanRoomMailbox(alan: alan, roomID: room.id)
         let now = Date().timeIntervalSince1970
 
@@ -370,15 +367,10 @@ final class AlanKodiChatTests: XCTestCase {
 
         try ingest(id: "hit", targets: [me], created: now, signature: nil, lightningSig: nil)
         XCTAssertEqual(model.messages.filter { $0.id == "hit" }.count, 1)
-        XCTAssertNotNil(model.nudgeBurst)
-
-        model.nudgeBurst = nil
-        try ingest(id: "miss", targets: ["someone-else"], created: now, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "miss" }.count, 1)
         XCTAssertNil(model.nudgeBurst)
 
-        try ingest(id: "stale", targets: [me], created: now - 120, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "stale" }.count, 1)
+        try ingest(id: "miss", targets: ["someone-else"], created: now, signature: nil, lightningSig: nil)
+        XCTAssertEqual(model.messages.filter { $0.id == "miss" }.count, 1)
         XCTAssertNil(model.nudgeBurst)
 
         try ingest(id: "hit", targets: [me], created: now, signature: nil, lightningSig: nil)
@@ -394,29 +386,6 @@ final class AlanKodiChatTests: XCTestCase {
         let tampered = try RoomHistoryAuth.sign(AppModel.alanLightningCanonical(messageID: "tamper", targets: [me]), privateKey: senderKey)
         try ingest(id: "tamper", targets: ["someone-else"], created: now, signature: nil, lightningSig: tampered)
         XCTAssertFalse(model.messages.contains(where: { $0.id == "tamper" }))
-
-        model.settings.nudgeEnabled = false
-        try ingest(id: "perm", targets: [me], created: now, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "perm" }.count, 1)
-        XCTAssertNil(model.nudgeBurst)
-
-        model.settings.nudgeEnabled = true
-        model.nudgeSentAt["alan-lightning-in:uye-deniz"] = [Date()]
-        try ingest(id: "cool", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "cool" }.count, 1)
-        XCTAssertNil(model.nudgeBurst)
-
-        model.nudgeSentAt["alan-lightning-in:uye-deniz"] = []
-        UserDefaults.standard.set([Date().timeIntervalSince1970], forKey: "kode.alan-lightning-in:uye-deniz")
-        try ingest(id: "cool-disk", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "cool-disk" }.count, 1)
-        XCTAssertNil(model.nudgeBurst)
-
-        model.demoRoomOccupancy[model.alanRoomKey(alanID: alan.id, roomID: room.id)] = RosterSummary(room: room.id, count: 1, cameras: 0, identities: [me])
-        UserDefaults.standard.removeObject(forKey: "kode.alan-lightning-in:uye-deniz")
-        try ingest(id: "unseated", targets: [me], created: Date().timeIntervalSince1970, signature: nil, lightningSig: nil)
-        XCTAssertEqual(model.messages.filter { $0.id == "unseated" }.count, 1)
-        XCTAssertNil(model.nudgeBurst)
     }
 
     @MainActor
