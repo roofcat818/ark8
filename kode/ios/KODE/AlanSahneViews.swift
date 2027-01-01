@@ -205,8 +205,12 @@ struct AlanCanliSahneView: View {
             }
             Button("Vazgeç", role: .cancel) { roomName = "" }
         }
-        .fullScreenCover(isPresented: $showSettings) {
-            if let alan { AlanSettingsView(alanID: alan.id) }
+        .overlay {
+            if showSettings, let alan {
+                AlanSettingsView(alanID: alan.id) {
+                    showSettings = false
+                }
+            }
         }
         .sheet(isPresented: $showAlanKodi) {
             if let alan { AlanKodiChatView(alanID: alan.id) }

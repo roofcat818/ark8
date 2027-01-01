@@ -1013,15 +1013,23 @@ struct AlanSettingsView: View {
     @State private var showAlanKodi = false
     @State private var showCoverEditor = false
     @State private var localPhotoEditorOpen = false
+    @State private var membersExpanded = false
     var embedded = false
+    var onClose: (() -> Void)? = nil
     @Binding var photoEditorOpen: Bool
     private let usesExternalPhotoEditor: Bool
 
-    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool>? = nil) {
+    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool>? = nil, onClose: (() -> Void)? = nil) {
         self.alanID = alanID
         self.embedded = embedded
+        self.onClose = onClose
         self.usesExternalPhotoEditor = photoEditorOpen != nil
         _photoEditorOpen = photoEditorOpen ?? .constant(false)
+    }
+
+    private func closeSettings() {
+        if isAdmin, !profileSaved { saveProfile() }
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var photoEditorPresented: Binding<Bool> {
@@ -1086,6 +1094,7 @@ struct AlanSettingsView: View {
                         .padding(.bottom, 12)
                 }
                 .padding(.vertical, embedded ? 0 : 8)
+                .padding(.bottom, embedded ? 0 : KODEChromeMetrics.tabBarClearance)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
@@ -1101,42 +1110,37 @@ struct AlanSettingsView: View {
         settingsDraftWatch(settingsChrome)
     }
 
+    private var settingsHeader: some View {
+        HStack(spacing: 10) {
+            Button(action: closeSettings) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.sheet))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Geri")
+            Text("Alan ayarları")
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+    }
+
     private var settingsChrome: some View {
+        VStack(spacing: 0) {
+            if !embedded { settingsHeader }
             settingsScroll
+        }
             .background {
-                if embedded { Color.clear } else { Kagit.paper }
+                if embedded { Color.clear } else { Kagit.paper.ignoresSafeArea() }
             }
-            .navigationTitle(embedded ? "" : "Alan ayarları")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Kagit.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                if !embedded {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button { dismiss() } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 16, weight: .bold))
-                                .foregroundStyle(Kagit.ink)
-                                .frame(width: 34, height: 34)
-                                .background(Circle().fill(Kagit.sheet))
-                                .overlay(Circle().stroke(Kagit.line, lineWidth: 1))
-                        }
-                        .accessibilityLabel("Geri")
-                    }
-                }
-                if isAdmin {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(profileSaved ? "Kaydedildi" : "Kaydet") { saveProfile() }
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(Kagit.sheet)
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
-                            .background(Kagit.clay)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .disabled(profileSaved)
-                    }
-                }
-            }
+            .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
             .onAppear {
                 load()
                 model.syncAlanKodi()
@@ -1230,8 +1234,8 @@ struct AlanSettingsView: View {
                 selectedMember: $selectedMember,
                 alan: alan,
                 onKick: { member in model.kickAlanMember(member.id, alan: memberAlan(member)) },
-                onLeave: { if let alan { model.leaveAlan(alan) }; dismiss() },
-                onDelete: { if let alan { model.destroyAlan(alan) }; dismiss() }
+                onLeave: { if let alan { model.leaveAlan(alan) }; closeSettings() },
+                onDelete: { if let alan { model.destroyAlan(alan) }; closeSettings() }
             ))
     }
 
@@ -1417,7 +1421,7 @@ extension AlanSettingsView {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Kagit.ink)
                 Spacer()
-                Text(alan.inviteCode.isEmpty ? "açık" : alan.inviteCode)
+                Text("açık")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Kagit.muted)
             }
@@ -1611,7 +1615,7 @@ extension AlanSettingsView {
                 .padding(.top, 8)
             ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
                 HStack(spacing: 10) {
-                    Text(room.isVoice ? alanRoomDisplayName(room.name) : "# \(alanRoomDisplayName(room.name))")
+                    Text(room.isVoice ? room.name : "# \(room.name)")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Kagit.ink)
                     Spacer()
@@ -1681,24 +1685,45 @@ extension AlanSettingsView {
                 .foregroundStyle(Kagit.muted)
                 .padding(.horizontal, 2)
                 .padding(.top, 8)
-            ForEach(alan.members) { member in
-                Button { selectedMember = member } label: {
-                    HStack {
-                        Text(member.displayName)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(Kagit.ink)
-                        Spacer()
-                        Text(member.role.turkishLabel)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(Kagit.muted)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 13)
-                    .background(Kagit.sheet)
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Button { membersExpanded.toggle() } label: {
+                HStack {
+                    Text("\(alan.members.count) üye")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                    Spacer()
+                    Text("yönet")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .background(Kagit.sheet)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("alan.settings.members")
+            .accessibilityLabel("\(alan.members.count) üye, yönet")
+            if membersExpanded {
+                ForEach(alan.members) { member in
+                    Button { selectedMember = member } label: {
+                        HStack {
+                            Text(member.displayName)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
+                            Spacer()
+                            Text(member.role.turkishLabel)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Kagit.muted)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 13)
+                        .background(Kagit.sheet)
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .padding(.horizontal, KagitSpace.gutter)

@@ -555,9 +555,11 @@ struct KagitAlanHomeView: View {
             }
         }
         .background(Kagit.paper)
-        .fullScreenCover(isPresented: $showSettings) {
-            if let alan {
-                AlanSettingsView(alanID: alan.id)
+        .overlay {
+            if showSettings, let alan {
+                AlanSettingsView(alanID: alan.id) {
+                    showSettings = false
+                }
             }
         }
         .photosPicker(isPresented: $showIconPicker, selection: $iconPickerItem, matching: .images)
