@@ -36,6 +36,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pausesAmbientMotion: Bool { settings.powerSaving || lowPowerModeEnabled }
     var powerSavingToggleOn: Bool { pausesAmbientMotion }
     @Published var contacts: [Contact] = []
+    /// Örnek ve bilinen kişi seviyeleri. Çerçeve yuvası boş kalmasın diye yüzlerde okunur.
+    var peerProfileLevels: [String: Int] = [:]
     @Published var messages: [ChatMessage] = [] {
         didSet { messageQueryCache.removeAll(keepingCapacity: true) }
     }
@@ -656,6 +658,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         }.filter { deletedMessageTombstones[$0.id] == nil }
         calls = snap.calls
         profile = snap.profile
+        restoreSahneFirstOpenOwned()
         retireWithdrawnSparkAvatar()
         retireGeceAvatar()
         settings = snap.settings
@@ -1113,6 +1116,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
         locked = false
         profile.displayName = "Denetim"
         profile.setupComplete = true
+        settings.theme = .paper
+        KODETheme.shared.apply(.paper)
         let now = Date()
         let expiry = now.addingTimeInterval(60 * 60 * 20)
         var seededContacts: [Contact] = []
@@ -1207,6 +1212,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             createdAt: now
         )
         alanlar = [alan]
+        showsAlanList = true
         messages = seededMessages
         persist()
         flushPersist()

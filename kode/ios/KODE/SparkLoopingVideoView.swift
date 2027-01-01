@@ -36,6 +36,7 @@ struct SparkLoopingVideoView: View {
     var stillAsset: String
     var circular: Bool
     var animated: Bool = true
+    var fill: Bool = false
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var visible = true
@@ -93,7 +94,7 @@ struct SparkLoopingVideoView: View {
         Image(stillAsset)
             .resizable()
             .interpolation(.high)
-            .aspectRatio(contentMode: circular ? .fill : .fit)
+            .aspectRatio(contentMode: (circular || fill) ? .fill : .fit)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

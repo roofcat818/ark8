@@ -279,20 +279,6 @@ struct CallContactPickerSheet: View {
             .buttonStyle(KODEPressButtonStyle())
             .disabled(offline)
             .accessibilityLabel("Ara")
-            Button {
-                start(contact, video: true)
-            } label: {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(offline ? model.palette.secondary : model.palette.accent)
-                    .frame(width: 38, height: 38)
-                    .background(model.palette.elevated)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(model.palette.hairline, lineWidth: 1))
-            }
-            .buttonStyle(KODEPressButtonStyle())
-            .disabled(offline)
-            .accessibilityLabel("Görüntülü")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, KODESpace.listRow)

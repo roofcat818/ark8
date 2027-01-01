@@ -1302,7 +1302,7 @@ extension AppModel {
                CallAudioController.shared.output != .headset {
                 selectCallOutput(.speaker)
             }
-            if settings.cameraDefaultOn, !callCameraOn { toggleCallCamera() }
+            if callCameraOn { toggleCallCamera() }
         }
         startSpeakingLoop()
         mailboxSignalRetry?.cancel()

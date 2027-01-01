@@ -85,15 +85,6 @@ struct ThreadChatScreen: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
-                        if visibleMessages.isEmpty {
-                            KODEEmptyState(
-                                icon: "bubble.left.and.bubble.right",
-                                title: "Henüz mesaj yok",
-                                detail: "İlk mesajı yazarak sohbeti başlatın."
-                            )
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 48)
-                        }
                         ForEach(visibleMessages) { message in
                             bubble(message)
                                 .id(message.id)
@@ -182,7 +173,7 @@ struct ThreadChatScreen: View {
                 composerFocused: $composerFocused
             )
         }
-        .background(KozBackdrop().ignoresSafeArea())
+        .background(Kagit.paper.ignoresSafeArea())
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
         .background(KODESwipeBack())
@@ -426,30 +417,29 @@ struct ThreadChatScreen: View {
     }
 
     private var threadHeader: some View {
-        HStack(spacing: 8) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Koz.paper)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Sohbetler")
+        HStack(spacing: 10) {
+            KagitBackButton(label: "Sohbetler") { dismiss() }
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.headline).foregroundStyle(model.palette.text)
-                Text(subtitle).font(.caption2).foregroundStyle(model.palette.secondary)
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Text(subtitle)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Kagit.pine)
             }
             Spacer(minLength: 0)
             Button { showSearch.toggle() } label: {
                 Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Koz.paper)
-                    .frame(width: 44, height: 44)
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.sheet))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Kagit.line, lineWidth: 1))
             }
             .accessibilityLabel("Sohbette ara")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 12)
+        .frame(height: 56)
+        .background(Kagit.paper)
     }
 
     private var composer: some View {
@@ -484,9 +474,12 @@ struct ThreadChatScreen: View {
             HStack(spacing: 8) {
                 PhotosPicker(selection: $pickerItems, maxSelectionCount: 1, matching: .images) {
                     Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Kagit.ink)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
                 }
+                .accessibilityLabel("Medya ekle")
                 Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
                     Image(systemName: "face.smiling")
                         .font(.system(size: 18, weight: .semibold))
@@ -507,7 +500,7 @@ struct ThreadChatScreen: View {
                 }
                 .accessibilityLabel("Anket oluştur")
                 IsolatedChatTextField(
-                    placeholder: composerPlaceholder ?? "Mesaj yaz...",
+                    placeholder: composerPlaceholder ?? "Yaz, Ses İzi veya video not",
                     seed: model.chatDrafts[threadID] ?? "",
                     bridge: draftBridge,
                     focused: $composerFocused,
@@ -525,12 +518,8 @@ struct ThreadChatScreen: View {
                     }
                 )
                 .font(KozFont.body(14.5))
-                Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
-                    Text("GIF")
-                        .font(KozFont.mono(10, weight: .semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
+                KagitComposerIcon(text: "GIF", label: "GIF", active: showGIF) {
+                    showGIF.toggle(); showDrawer = false; showStickerDrawer = false
                 }
                 if telsizSession.phase == .idle {
                     TelsizInlineButton(session: telsizSession)
@@ -555,12 +544,11 @@ struct ThreadChatScreen: View {
                 }
                 .disabled(composerEmpty)
             }
-            .foregroundStyle(model.palette.text)
-            .padding(.leading, 6)
-            .padding(.trailing, 12)
-            .padding(.vertical, 6)
-            .background(Koz.fold(18, sharp: 6).fill(Koz.surface))
-            .overlay(Koz.fold(18, sharp: 6).stroke(Koz.lineStrong, lineWidth: 1))
+            .foregroundStyle(Kagit.ink)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Kagit.sheet))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Kagit.line, lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { composerFocused = true }
             .padding(.horizontal, 12)

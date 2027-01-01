@@ -40,8 +40,11 @@ struct KozMasaFaces: View {
             ForEach(Array(identities.prefix(3)), id: \.self) { identity in
                 let name = Self.name(identity, alan: alan, model: model)
                 let id = Self.memberID(identity, alan: alan, model: model)
+                let contact = id.flatMap { person in model.contacts.first(where: { $0.id == person }) }
+                let character = (id == model.kodeID ? model.activeSparkCharacter : nil)
+                    ?? contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
                 KozAvatarLink(personID: id, name: name, callIdentity: identity) {
-                    KAvatar(name: name, personID: id, callIdentity: identity, size: side, speaking: model.speakingIDs.contains(identity), staticRender: true)
+                    KagitPersonFace(personID: id, name: name, character: character, avatarSize: side)
                         .overlay(alignment: .bottomTrailing) {
                             if model.isParticipantMuted(identity) {
                                 Image(systemName: "mic.slash.fill")
@@ -471,15 +474,7 @@ struct KozAlanStoryInviteView: View {
             footer
         }
         .background(KozStoryInviteBackdrop(character: card.character).ignoresSafeArea())
-        .onAppear { world = model.worldRulesAccepted }
-        .sheet(isPresented: $showRules) {
-            WorldRulesSheet {
-                showRules = false
-                world = true
-            }
-            .environmentObject(model)
-            .presentationDetents([.medium])
-        }
+        .onAppear { world = false }
     }
 
     private var stage: some View {
@@ -1032,10 +1027,8 @@ struct KozStoryInvitePublishedDemoScreen: View {
                 showStory = storyID != nil
             }
             .fullScreenCover(isPresented: $showStory) {
-                if let storyID {
-                    StoryViewer(startID: storyID, offersShareAtOwnEnd: false)
-                        .environmentObject(model)
-                }
+                MainTabView()
+                    .environmentObject(model)
             }
     }
 

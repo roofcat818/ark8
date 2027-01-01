@@ -94,7 +94,6 @@ public enum SparkHelper {
         ("/masa-durumu", "Masa Durumu"),
         ("/kim-cevrimici", "Kim Çevrimiçi"),
         ("/magaza", "Mağaza"),
-        ("/hikaye", "Hikâyeler"),
         ("/durum", "Durumum"),
         ("/arkadasekle", "Arkadaş Ekle"),
         ("/spark-ipucu", "Spark İpucu"),
@@ -123,7 +122,6 @@ public enum SparkHelper {
         case "spark-ipucu", "ipucu": return "/spark-ipucu"
         case "kim-cevrimici", "cevrimici", "online": return "/kim-cevrimici"
         case "magaza", "market": return "/magaza"
-        case "hikaye", "hikayeler", "story": return "/hikaye"
         case "durum", "durumum": return "/durum"
         case "arkadasekle", "arkadas-ekle", "arkadas": return "/arkadasekle"
         case "oda-ac": return "/oda-ac"
@@ -158,7 +156,6 @@ public enum SparkHelper {
         case "/spark-ipucu": return tipReply(voice, context)
         case "/kim-cevrimici": return onlineReply(voice, context)
         case "/magaza": return storeReply(voice, context)
-        case "/hikaye": return storyReply(voice, context)
         case "/durum": return statusReply(voice, context)
         case "/arkadasekle":
             return say(voice, mistik: "Kimi ekleyelim? KODE adını yaz.", other: "Kimi ekleyelim? KODE adını yaz.")

@@ -8,7 +8,7 @@ import KODECore
 final class KODEAppTests: XCTestCase {
     func testDefaultThemeIsGraphiteAndCrimson() {
         let settings = KODESettings()
-        XCTAssertEqual(settings.theme, .graphite)
+        XCTAssertEqual(settings.theme, .paper)
         XCTAssertEqual(settings.accentHex, "2DD4BF")
         XCTAssertEqual(AppThemeKind.allCases.count, 5)
         XCTAssertEqual(settings.language, "system")
@@ -687,6 +687,23 @@ final class KODEAppTests: XCTestCase {
         let roundTrip = try JSONDecoder().decode(KODESettings.self, from: try JSONEncoder().encode(decoded))
         XCTAssertEqual(roundTrip.language, "tr")
         XCTAssertTrue(roundTrip.hideAppSwitcher)
+    }
+
+    @MainActor
+    func testSahneCornerOpensOnFirstSahneVisitNotAtAccountSetup() {
+        let model = AppModel()
+        model.completeOnboarding()
+        XCTAssertNil(model.activeSparkCharacter)
+        XCTAssertEqual(model.profile.avatarPreset, .classicOne)
+        model.openSahneCorner(.pera)
+        XCTAssertEqual(model.activeSparkCharacter, .pera)
+        XCTAssertTrue(model.ownsSparkCharacter(.pera))
+        model.ownedSparkItems.remove(SparkCharacterID.pera.storeItemID)
+        XCTAssertNil(model.activeSparkCharacter)
+        model.restoreSahneFirstOpenOwned()
+        XCTAssertTrue(model.ownsSparkCharacter(.pera))
+        XCTAssertEqual(model.activeSparkCharacter, .pera)
+        UserDefaults.standard.removeObject(forKey: AppModel.sahneFirstOpenOwnedKey)
     }
 
     @MainActor

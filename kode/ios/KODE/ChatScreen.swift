@@ -417,7 +417,7 @@ struct ChatScreen: View {
             composer
         }
         .frame(maxWidth: .infinity)
-        .background(Koz.surface)
+        .background(Kagit.paper)
         .kozChrome(.bottom)
         .chatPickerKeyboardSwap(
             showEmoji: $showDrawer,
@@ -469,73 +469,29 @@ struct ChatScreen: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            Button(action: leaveChat) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Koz.paper)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Sohbetler")
-            Button {
-                showPersonCard = true
-            } label: {
-                HStack(spacing: 10) {
-                    ContactAvatarView(contact: liveContact, size: 36, isAnimated: !model.pausesAmbientMotion, showsOnlineDot: false)
-                        .allowsHitTesting(false)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(model.displayName(for: liveContact))
-                            .font(KozFont.display(16, relativeTo: .headline))
-                            .foregroundStyle(Koz.paper)
-                            .lineLimit(1)
-                        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
-                            Text("yazıyor…")
-                                .font(KozFont.body(12, relativeTo: .caption))
-                                .foregroundStyle(Koz.apricot)
-                                .lineLimit(1)
-                        } else if let track = headerNowPlaying {
-                            HStack(spacing: 4) {
-                                if SpotifyBrand.isSpotify(track) {
-                                    SpotifyIconMark(side: 12)
-                                } else {
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Koz.muted)
-                                }
-                                Text(SpotifyBrand.isSpotify(track) ? SpotifyBrand.metadata(track) : track.line.replacingOccurrences(of: "🎵 ", with: ""))
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                        } else {
-                            HStack(spacing: 5) {
-                                if headerShowsLastSeen {
-                                    KODEStatusGlyph(kind: .lastSeen, size: 11)
-                                }
-                                Text(headerNote)
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(model.displayName(for: liveContact)) profil kartı")
-            chatCallButton(icon: "phone.fill", label: "Sesli arama") { model.startCall(with: contact) }
-            chatCallButton(icon: "video.fill", label: "Görüntülü arama") {
-                model.startCall(with: contact)
-                model.toggleCallCamera()
-            }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        KagitChatHeader(
+            name: model.displayName(for: liveContact),
+            status: headerStatusLine,
+            personID: liveContact.id,
+            character: AvatarPreset(rawValue: liveContact.avatarPreset)?.sparkCharacter,
+            onBack: leaveChat,
+            onPerson: { showPersonCard = true },
+            onCall: { model.startCall(with: contact) }
+        )
         .zIndex(2)
+    }
+
+    private var headerStatusLine: String {
+        if model.typingContactID == contact.id, model.settings.typingIndicator, model.typingState != .idle {
+            return "yazıyor…"
+        }
+        if let track = headerNowPlaying {
+            return SpotifyBrand.isSpotify(track) ? SpotifyBrand.metadata(track) : track.line.replacingOccurrences(of: "🎵 ", with: "")
+        }
+        if let character = AvatarPreset(rawValue: liveContact.avatarPreset)?.sparkCharacter {
+            return "\(headerNote) · \(character.displayName)"
+        }
+        return headerNote
     }
 
     private func leaveChat() {
@@ -593,12 +549,8 @@ struct ChatScreen: View {
 
     private func timeDivider(_ date: Date) -> some View {
         Text(Self.dividerTime(date))
-            .font(KozFont.mono(10.5, weight: .medium))
-            .foregroundStyle(model.palette.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(model.palette.surface.opacity(0.7))
-            .clipShape(Capsule())
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Kagit.muted)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
     }
@@ -858,86 +810,72 @@ struct ChatScreen: View {
             TelsizComposerBar(contact: contact, replyTo: replyTo?.id) {
                 replyTo = nil
             }
-            HStack(alignment: .bottom, spacing: 8) {
+            KagitComposerShell {
                 composerField
-                sendButton
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
         }
         .padding(.top, 8)
         .foregroundStyle(model.palette.text)
     }
 
     private var composerField: some View {
-        let shape = Koz.fold(18, sharp: 6)
-        return HStack(spacing: 6) {
+        HStack(spacing: 6) {
             PhotosPicker(selection: $pickerItems, maxSelectionCount: 8, matching: .any(of: [.images, .videos])) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Koz.muted)
-                    .frame(width: 32, height: 36)
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 32, height: 32)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
             }
             .accessibilityLabel("Medya ekle")
-            Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
-                Image(systemName: "face.smiling")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(showDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 36, height: 40)
-                    .contentShape(Rectangle())
+            KagitComposerIcon(systemName: "face.smiling", label: "Emoji", active: showDrawer) {
+                showDrawer.toggle(); showStickerDrawer = false; showGIF = false
             }
-            .accessibilityLabel("Emoji")
-            Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                Image(systemName: "seal")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
-                    .frame(width: 36, height: 40)
-                    .contentShape(Rectangle())
+            KagitComposerIcon(systemName: "seal", label: "Çıkartma", active: showStickerDrawer) {
+                showStickerDrawer.toggle(); showDrawer = false; showGIF = false
             }
-            .accessibilityLabel("Çıkartma")
             IsolatedChatTextField(
-                placeholder: "Mesaj yaz...",
+                placeholder: "Yaz, Ses İzi veya video not",
                 seed: model.chatDrafts[contact.id] ?? "",
                 bridge: draftBridge,
                 focused: $composerFocused,
                 disablePredictive: model.settings.disablePredictiveKeyboard,
                 onChange: handleDraftChange
             )
-            .font(KozFont.body(15))
-            Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
-                Text("GIF")
-                    .font(KozFont.mono(11, weight: .semibold))
-                    .foregroundStyle(showGIF ? Koz.apricot : Koz.paper)
-                    .padding(.horizontal, 8)
-                    .frame(minHeight: 36)
-                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Koz.layer))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(Koz.lineStrong, lineWidth: 1))
-                    .contentShape(Rectangle())
+            .font(.system(size: 14, weight: .medium))
+            KagitComposerIcon(text: "GIF", label: "GIF", active: showGIF) {
+                showGIF.toggle(); showDrawer = false; showStickerDrawer = false
             }
-            .fixedSize()
-            .accessibilityLabel("GIF")
+            if composerEmpty && model.pendingFeedQuote == nil {
+                Button { showVideoNote = true } label: {
+                    Circle()
+                        .fill(Kagit.ink)
+                        .frame(width: 10, height: 10)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(radioGesture)
+                .accessibilityLabel("Video not")
+                .accessibilityHint("Basılı tutunca Ses İzi kaydı başlar")
+            } else {
+                sendButton
+            }
         }
-        .foregroundStyle(model.palette.text)
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .padding(.vertical, 6)
-        .background(shape.fill(Koz.surface))
-        .overlay(shape.stroke(Koz.lineStrong, lineWidth: 1))
-        .contentShape(shape)
+        .foregroundStyle(Kagit.ink)
+        .contentShape(Rectangle())
         .onTapGesture { composerFocused = true }
     }
 
     private var sendButton: some View {
         let empty = composerEmpty && model.pendingFeedQuote == nil
-        let shape = Koz.fold(17, sharp: 6)
         return Button { sendDraft() } label: {
-            Image(systemName: "paperplane.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Koz.onEmber)
-                .frame(width: 48, height: 48)
-                .background(shape.fill(Koz.emberGradient))
+            Image(systemName: "arrow.up")
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(Kagit.sheet)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.ink))
                 .opacity(empty ? 0.5 : 1)
-                .contentShape(shape)
         }
         .buttonStyle(KODEPressButtonStyle())
         .disabled(empty)
@@ -1169,14 +1107,14 @@ struct VoiceNoteBubble: View {
                 Text(VoiceNoteFormat.durationLabel(message.duration))
                     .onAppear { model.resolveVoiceDuration(message) }
                     .font(KozFont.mono(11, weight: .medium))
-                    .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+                    .foregroundStyle(Kagit.ink)
                     .lineLimit(1)
                 Button {
                     model.cycleVoicePlaybackRate()
                 } label: {
                     Text(rateLabel)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
+                        .foregroundStyle(Kagit.ink)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(tint.opacity(0.16))
@@ -1188,9 +1126,9 @@ struct VoiceNoteBubble: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(message.outgoing ? Koz.mineGradient : Koz.theirsGradient)
-        .clipShape(KODEBubbleShape(outgoing: message.outgoing))
-        .overlay(KODEBubbleShape(outgoing: message.outgoing).stroke(message.outgoing ? Color.clear : Koz.bubbleTheirsLine, lineWidth: 1))
+        .background(message.outgoing ? Kagit.meBubble : Kagit.sheet)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(message.outgoing ? Color.clear : Kagit.line, lineWidth: 1))
     }
 
     private var rateLabel: String {
@@ -1660,6 +1598,8 @@ struct ContactDetailSheet: View {
     @State private var confirmDelete = false
     @State private var confirmBlock = false
     @State private var confirmReport = false
+    @State private var visitingStage: KagitSahneStage?
+    @State private var yazFromStage: Contact?
 
     private var live: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
@@ -1686,92 +1626,46 @@ struct ContactDetailSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 0) {
                     hero
                     quickActions
                     if !isFriend {
-                        detailButton("Kişilere ekle", icon: "person.badge.plus") {
+                        Button("Kişilere ekle") {
                             Task { await model.addFriend(username: live.username) }
                         }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
                         .padding(.horizontal, 16)
+                        .padding(.top, 10)
                     }
-                    KODEGroupedCard(title: "Kişi") {
-                        if !sharedAlanNames.isEmpty {
-                            HStack(spacing: 8) {
-                                detailLabel("Ortak Alanlar", icon: "hexagon")
-                                Text(sharedAlanNames)
-                                    .font(KozFont.body(12, relativeTo: .caption))
-                                    .foregroundStyle(Koz.muted)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 14)
-                            KODEHairline()
-                        }
-                        detailButton("Takma ad ver", icon: "pencil") {
-                            if standalone {
-                                nicknameDraft = live.localNickname
-                                showNickname = true
-                            } else {
-                                dismiss()
-                                editNickname()
-                            }
-                        }
-                        KODEHairline()
-                        detailButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al", icon: "bell.slash") {
-                            model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
-                        }
-                        KODEHairline()
-                        if let link = live.username.isEmpty || live.hideUsername ? nil : KodeLink.profileURL(username: live.username) {
-                            ShareLink(item: link) {
-                                detailLabel("Profil bağlantısı paylaş", icon: "square.and.arrow.up")
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 14)
-                            }
-                            .buttonStyle(KODEPressButtonStyle())
-                            KODEHairline()
-                        }
-                        Toggle(isOn: Binding(
-                            get: { live.hideUsername },
-                            set: { model.setHideUsername(live, $0) }
-                        )) {
-                            detailLabel("Bu kişiden KODE ADI’nı gizle", icon: "eye.slash")
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .tint(model.palette.accent)
-                    }
-                    KODEGroupedCard(title: "Sohbet") {
-                        detailButton(live.archived ? "Arşivden çıkar" : "Arşivle", icon: "archivebox") {
-                            model.setArchived(live, !live.archived)
+                    profileRow(title: "Ortak Alan", value: sharedAlanNames.isEmpty ? "Yok" : sharedAlanNames)
+                    Button {
+                        if standalone {
+                            nicknameDraft = live.localNickname
+                            showNickname = true
+                        } else {
                             dismiss()
+                            editNickname()
                         }
-                        KODEHairline()
-                        Toggle(isOn: Binding(
-                            get: { model.isNudgeMuted(live.id) },
-                            set: { model.setNudgeMuted(live.id, muted: $0) }
-                        )) {
-                            detailLabel("Lightning'i sessize al", icon: "bell.slash")
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .tint(model.palette.accent)
-                        KODEHairline()
-                        detailButton("Sohbeti temizle", icon: "eraser") { confirmClear = true }
+                    } label: {
+                        profileRow(title: "Takma ad", value: live.localNickname.isEmpty ? "ver" : live.localNickname)
                     }
-                    dangerCard
+                    .buttonStyle(.plain)
+                    Text("Kart, kişinin giydiği kapak, poz ve çerçevedir. Sohbet avatarından, Alan üyesinden ve Sahne yüzünden açılır.")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 12)
+                    moreActions
                 }
-                .padding(.top, 8)
                 .padding(.bottom, 28)
             }
-            .background(
-                LinearGradient(
-                    colors: [Koz.ink, Koz.surface, Koz.ink],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-            )
+            .background(Kagit.paper.ignoresSafeArea())
             .navigationTitle("")
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
@@ -1824,82 +1718,120 @@ struct ContactDetailSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .fullScreenCover(item: $visitingStage) { stage in
+            KagitSahneVisitView(stage: stage) {
+                visitingStage = nil
+                yazFromStage = live
+            }
+            .environmentObject(model)
+        }
+        .sheet(item: $yazFromStage) { contact in
+            NavigationStack {
+                ChatScreen(contact: contact, onLeave: { yazFromStage = nil })
+            }
+        }
     }
 
     private var hero: some View {
-        VStack(spacing: 10) {
-            if let sparkChar = live.effectiveSparkCharacter {
-                let peerAnimated = live.avatarAnimated && !model.pausesAmbientMotion
-                let peerFrame = SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar)
-                VStack(spacing: 0) {
-                    if let cover = live.effectiveProfileCover {
-                        SparkProfileCoverView(
-                            style: cover,
-                            height: 280,
-                            animated: peerAnimated,
-                            fadeToColor: model.palette.background
-                        )
-                        .overlay(alignment: .topLeading) {
-                            KozCharacterTag(character: sparkChar).padding(14)
-                        }
-                    }
-                    ProfileCardAvatarButton(personID: live.id, name: live.shownName, heroSize: 118) {
-                        SparkHeroProfileAvatar(
-                            character: sparkChar,
-                            frameStyle: peerFrame,
-                            size: 118,
-                            animated: peerAnimated,
-                            ozelPose: live.avatarPose ?? 0
-                        )
-                    }
-                    .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)
-                }
-            } else {
-                ProfileCardAvatarButton(personID: live.id, name: live.shownName, plainSize: 110) {
-                    ZStack {
-                        Circle()
-                            .fill(model.palette.elevated)
-                            .frame(width: 118, height: 118)
-                            .shadow(color: Koz.ember.opacity(0.22), radius: 18)
-                        KAvatar(
-                            name: live.shownName,
-                            personID: live.id,
-                            size: 96,
-                            animated: model.usesSparkAvatar(contact: live) && !model.pausesAmbientMotion
-                        )
-                    }
-                }
-            }
+        VStack(spacing: 0) {
+            KagitCoverHero(
+                cover: live.effectiveProfileCover,
+                character: live.effectiveSparkCharacter,
+                frameStyle: live.effectiveSparkCharacter.map { SparkFrameStyle.resolved(live.avatarFrame, for: $0) },
+                pose: live.avatarPose,
+                level: model.avatarLevel(personID: live.id, name: live.shownName),
+                name: live.shownName,
+                coverHeight: 196,
+                faceSize: 72,
+                animated: live.avatarAnimated && !model.pausesAmbientMotion,
+                fadeToColor: Kagit.ink
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+
             Text(live.shownName)
-                .font(KODEType.title)
-                .foregroundStyle(model.palette.text)
-            if !live.username.isEmpty && !live.hideUsername {
-                Text("@\(live.username)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(model.palette.secondary)
-            }
-            PresenceLabel(status: live.displayedPresence)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(model.palette.elevated)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(live.displayedPresence.semanticColor.opacity(0.7), lineWidth: 1))
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+                .padding(.top, 12)
+            Text(profileSubtitle)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Kagit.muted)
+                .padding(.top, 3)
             if !slogan.isEmpty {
-                Text(slogan)
-                    .font(.caption)
-                    .foregroundStyle(model.palette.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Durum")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Kagit.muted)
+                    Text(slogan)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Kagit.ink)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
             }
-            NowPlayingLine(track: live.aboutHidden ? nil : live.nowPlaying)
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private var profileSubtitle: String {
+        var parts: [String] = []
+        if !live.username.isEmpty && !live.hideUsername { parts.append("@\(live.username)") }
+        parts.append(live.displayedPresence.turkishLabel)
+        if let character = live.effectiveSparkCharacter { parts.append(character.displayName) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func profileRow(title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Kagit.ink)
+            Spacer()
+            Text(value)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Kagit.muted)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.sheet))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+
+    private var moreActions: some View {
+        VStack(spacing: 0) {
+            moreButton(model.isChatMuted(live.id) ? "Sesi aç" : "Sessize al") {
+                model.muteChat(live.id, option: model.isChatMuted(live.id) ? "off" : "forever")
+            }
+            moreButton(live.archived ? "Arşivden çıkar" : "Arşivle") {
+                model.setArchived(live, !live.archived)
+                dismiss()
+            }
+            moreButton("Sohbeti temizle") { confirmClear = true }
+            moreButton(live.blocked ? "Engeli kaldır" : "Engelle") { confirmBlock = true }
+            moreButton("Bildir") { confirmReport = true }
+        }
         .padding(.top, 8)
     }
 
+    private func moreButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Kagit.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+    }
+
     private var quickActions: some View {
-        HStack(spacing: 16) {
-            quickAction("Sohbet", icon: "bubble.left") {
+        HStack(spacing: 8) {
+            Button("Mesaj") {
                 if standalone {
                     model.showFeedActivity = false
                     model.showWorldViewer = false
@@ -1911,24 +1843,25 @@ struct ContactDetailSheet: View {
                 }
                 dismiss()
             }
-            quickAction("Sesli", icon: "phone", disabled: live.blocked || live.displayedPresence == .offline) {
+            .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 44, radius: 14))
+            Button("Ara") {
                 dismiss()
                 model.startCall(with: live)
             }
-            quickAction("Görüntülü", icon: "video", disabled: live.blocked || live.displayedPresence == .offline) {
-                dismiss()
-                model.startCall(with: live)
-                model.toggleCallCamera()
+            .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
+            .disabled(live.blocked || live.displayedPresence == .offline)
+            Button("Sahne") {
+                visitingStage = KagitSahneStage(
+                    id: live.id,
+                    personName: live.shownName,
+                    character: live.effectiveSparkCharacter ?? .mistik,
+                    circleName: sharedAlanNames.isEmpty ? "Çember" : sharedAlanNames,
+                    line: slogan,
+                    contactID: live.id,
+                    personID: live.id
+                )
             }
-            quickAction(
-                "Lightning",
-                icon: "bolt.fill",
-                disabled: live.blocked,
-                sparkVibration: model.activeSparkCharacter
-            ) {
-                dismiss()
-                model.sendNudge(to: live)
-            }
+            .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
         }
         .padding(.horizontal, 16)
     }

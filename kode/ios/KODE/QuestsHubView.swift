@@ -394,25 +394,15 @@ struct QuestsHubView: View {
             ForEach(SparkCharacterID.availableCases.sorted { model.ownsSparkCharacter($0) && !model.ownsSparkCharacter($1) }) { character in
                 let owned = model.ownsSparkCharacter(character)
                 let upgrades = SparkCharacterUpgrade.upgrades(for: character)
-                let activeIDs = model.activeUpgradeIDs(for: character)
-
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 12) {
-                        ZStack {
-                            SparkCharacterBadge(
-                                character: character,
-                                size: 60,
-                                animated: motionAllowed,
-                                interactive: false,
-                                frameStyle: model.profile.frameStyle(for: character)
-                            )
-                            SparkCharacterUpgradeOverlay(
-                                character: character,
-                                activeUpgradeIDs: activeIDs,
-                                size: 60,
-                                animated: motionAllowed
-                            )
-                        }
+                        SparkCharacterBadge(
+                            character: character,
+                            size: 60,
+                            animated: motionAllowed,
+                            interactive: false,
+                            frameStyle: model.profile.frameStyle(for: character)
+                        )
                         .frame(width: 72, height: 72)
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -687,172 +677,5 @@ struct QuestsHubView: View {
         f.locale = Locale(identifier: "tr_TR")
         f.dateFormat = "d MMM HH:mm"
         return f.string(from: d)
-    }
-}
-
-// MARK: - Bespoke Character Progression Visual Overlay (Distinct Accessories & Movements)
-
-struct SparkCharacterUpgradeOverlay: View {
-    var character: SparkCharacterID
-    var activeUpgradeIDs: Set<String>
-    var size: CGFloat
-    var animated: Bool
-
-    var body: some View {
-        if activeUpgradeIDs.isEmpty {
-            EmptyView()
-        } else {
-            TimelineView(.animation(minimumInterval: animated ? 1.0 / 20.0 : 60, paused: !animated)) { context in
-                let t = animated ? context.date.timeIntervalSinceReferenceDate : 0
-                ZStack {
-                    switch character {
-                    case .mistik:
-                        mistikUpgrades(t: t)
-                    case .duman:
-                        dumanUpgrades(t: t)
-                    case .pera:
-                        peraUpgrades(t: t)
-                    case .kaptan:
-                        kaptanUpgrades(t: t)
-                    case .lop, .minder, .sakal:
-                        OzelUpgradeOverlay(character: character, activeUpgradeIDs: activeUpgradeIDs, size: size, t: t)
-                    }
-                }
-                .allowsHitTesting(false)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func mistikUpgrades(t: TimeInterval) -> some View {
-        if activeUpgradeIDs.contains("mistik_prism_crown") {
-            Image(systemName: "crown.fill")
-                .font(.system(size: max(12, size * 0.18), weight: .bold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Color(hex: "22D3EE"), Koz.spark, Color(hex: "F472B6")],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .shadow(color: Color(hex: "22D3EE").opacity(0.7), radius: 5)
-                .offset(y: -size * 0.56 + CGFloat(sin(t * 2.6) * 2.0))
-        }
-        if activeUpgradeIDs.contains("mistik_star_hop") {
-            ForEach(0..<3, id: \.self) { i in
-                let phase = t * 3.2 + Double(i) * 2.1
-                Image(systemName: "sparkle")
-                    .font(.system(size: max(8, size * 0.11), weight: .bold))
-                    .foregroundStyle(Koz.ok)
-                    .offset(
-                        x: CGFloat(cos(phase) * Double(size * 0.48)),
-                        y: CGFloat(-abs(sin(phase)) * Double(size * 0.24) + Double(size * 0.34))
-                    )
-                    .opacity(0.55 + 0.45 * abs(sin(phase)))
-            }
-        }
-        if activeUpgradeIDs.contains("mistik_comet_orbit") {
-            Circle()
-                .strokeBorder(
-                    AngularGradient(
-                        colors: [Color(hex: "22D3EE"), Color.clear, Color(hex: "F472B6"), Color.clear],
-                        center: .center,
-                        angle: .degrees(t * 64)
-                    ),
-                    lineWidth: 2.2
-                )
-                .frame(width: size * 1.18, height: size * 1.18)
-        }
-    }
-
-    @ViewBuilder
-    private func dumanUpgrades(t: TimeInterval) -> some View {
-        if activeUpgradeIDs.contains("duman_ember_monocle") {
-            Circle()
-                .stroke(Koz.spark, lineWidth: 1.8)
-                .frame(width: size * 0.22, height: size * 0.22)
-                .shadow(color: Color(hex: "FF7A2F").opacity(0.8), radius: 4)
-                .offset(x: size * 0.16, y: -size * 0.08)
-        }
-        if activeUpgradeIDs.contains("duman_flame_sway") {
-            ForEach(0..<3, id: \.self) { i in
-                let rise = (t * 0.8 + Double(i) * 0.33).truncatingRemainder(dividingBy: 1.0)
-                Image(systemName: "flame.fill")
-                    .font(.system(size: max(9, size * 0.12)))
-                    .foregroundStyle(i % 2 == 0 ? Color(hex: "FF7A2F") : Color(hex: "A855F7"))
-                    .offset(
-                        x: CGFloat(sin(rise * 6.28 + Double(i)) * Double(size * 0.18)) + size * 0.38,
-                        y: CGFloat((0.5 - rise) * Double(size * 0.55))
-                    )
-                    .opacity(1.0 - rise)
-            }
-        }
-        if activeUpgradeIDs.contains("duman_match_badge") {
-            Image(systemName: "bolt.circle.fill")
-                .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Koz.spark)
-                .shadow(color: Color(hex: "FF7A2F").opacity(0.75), radius: 4)
-                .offset(x: -size * 0.42, y: -size * 0.42)
-        }
-    }
-
-    @ViewBuilder
-    private func peraUpgrades(t: TimeInterval) -> some View {
-        if activeUpgradeIDs.contains("pera_silk_bow") {
-            Image(systemName: "gift.fill")
-                .font(.system(size: max(11, size * 0.17)))
-                .foregroundStyle(Color(hex: "FF6B9D"))
-                .shadow(color: Color(hex: "FFA4C4").opacity(0.75), radius: 4)
-                .offset(x: size * 0.38, y: -size * 0.46)
-                .rotationEffect(.degrees(sin(t * 2.0) * 6))
-        }
-        if activeUpgradeIDs.contains("pera_mirror_turn") {
-            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                .stroke(Color(hex: "38BDF8").opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                .frame(width: size * 1.12, height: size * 1.12)
-                .rotationEffect(.degrees(sin(t * 1.7) * 14))
-        }
-        if activeUpgradeIDs.contains("pera_mirror_circlet") {
-            HStack(spacing: size * 0.06) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Image(systemName: "diamond.fill")
-                        .font(.system(size: max(7, size * 0.09)))
-                        .foregroundStyle(Color(hex: "FFF1E6"))
-                }
-            }
-            .shadow(color: Color(hex: "FF6B9D").opacity(0.75), radius: 4)
-            .offset(y: -size * 0.56)
-        }
-    }
-
-    @ViewBuilder
-    private func kaptanUpgrades(t: TimeInterval) -> some View {
-        if activeUpgradeIDs.contains("kaptan_origami_cap") {
-            Image(systemName: "paperplane.fill")
-                .font(.system(size: max(12, size * 0.18)))
-                .foregroundStyle(Koz.spark)
-                .rotationEffect(.degrees(-25 + sin(t * 2.2) * 5))
-                .shadow(color: Koz.spark.opacity(0.65), radius: 4)
-                .offset(y: -size * 0.56)
-        }
-        if activeUpgradeIDs.contains("kaptan_piano_wave") {
-            ForEach(0..<2, id: \.self) { i in
-                let phase = t * 2.4 + Double(i) * 3.1
-                Image(systemName: i == 0 ? "music.note" : "music.quarternote.3")
-                    .font(.system(size: max(10, size * 0.13), weight: .bold))
-                    .foregroundStyle(Color(hex: "38BDF8"))
-                    .offset(
-                        x: CGFloat((i == 0 ? -1 : 1) * Double(size * 0.46)),
-                        y: CGFloat(sin(phase) * Double(size * 0.16))
-                    )
-            }
-        }
-        if activeUpgradeIDs.contains("kaptan_compass_helm") {
-            Image(systemName: "safari.fill")
-                .font(.system(size: max(13, size * 0.19)))
-                .foregroundStyle(Koz.spark)
-                .rotationEffect(.degrees(t * 36))
-                .offset(x: size * 0.44, y: size * 0.36)
-        }
     }
 }

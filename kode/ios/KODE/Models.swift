@@ -922,7 +922,7 @@ struct ProfileState: Codable, Equatable {
 }
 
 struct KODESettings: Codable, Equatable {
-    var theme: AppThemeKind = .graphite
+    var theme: AppThemeKind = .paper
     var accentHex: String = "2DD4BF"
     var language: String = "system"
     var biometricLock: Bool = false
@@ -936,7 +936,6 @@ struct KODESettings: Codable, Equatable {
     var linkPreviews: Bool = true
     var mediaAutoDownload: Bool = true
     var radioAutoPlay: Bool = true
-    var notifyLikes: Bool = true
     var notifyMentions: Bool = true
     var cameraDefaultOn: Bool = false
     var preferSpeaker: Bool = false
@@ -989,7 +988,7 @@ struct KODESettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case theme, accentHex, language, biometricLock, pinLock, lockTimeout
         case hideAppSwitcher, screenshotAlerts, readReceipts, hideLastSeen, typingIndicator
-        case linkPreviews, mediaAutoDownload, radioAutoPlay, notifyLikes, notifyMentions, cameraDefaultOn, preferSpeaker
+        case linkPreviews, mediaAutoDownload, radioAutoPlay, notifyMentions, cameraDefaultOn, preferSpeaker
         case shareAvatar, shareAbout, hideNowPlaying, spotifyFriendRefresh, nowPlayingSource, lastFmUsername, spotifyClientID, feedChannels
         case blockUnknownInvites, defaultDestruct, voiceRule
         case callLogRule, forceTURN, lowData, relayURL, demoMode, coverTraffic
@@ -1005,7 +1004,7 @@ struct KODESettings: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        theme = try c.decodeIfPresent(AppThemeKind.self, forKey: .theme) ?? .graphite
+        theme = try c.decodeIfPresent(AppThemeKind.self, forKey: .theme) ?? .paper
         accentHex = try c.decodeIfPresent(String.self, forKey: .accentHex) ?? "2DD4BF"
         language = try c.decodeIfPresent(String.self, forKey: .language) ?? "system"
         biometricLock = try c.decodeIfPresent(Bool.self, forKey: .biometricLock) ?? false
@@ -1018,7 +1017,6 @@ struct KODESettings: Codable, Equatable {
         linkPreviews = try c.decodeIfPresent(Bool.self, forKey: .linkPreviews) ?? true
         mediaAutoDownload = try c.decodeIfPresent(Bool.self, forKey: .mediaAutoDownload) ?? true
         radioAutoPlay = try c.decodeIfPresent(Bool.self, forKey: .radioAutoPlay) ?? true
-        notifyLikes = try c.decodeIfPresent(Bool.self, forKey: .notifyLikes) ?? true
         notifyMentions = try c.decodeIfPresent(Bool.self, forKey: .notifyMentions) ?? true
         cameraDefaultOn = try c.decodeIfPresent(Bool.self, forKey: .cameraDefaultOn) ?? false
         preferSpeaker = try c.decodeIfPresent(Bool.self, forKey: .preferSpeaker) ?? false

@@ -39,92 +39,31 @@ describe("Turkey-only access", () => {
   });
 });
 
-describe("KODE Feed ciphertext store", () => {
-  it("rejects unsigned feed writes and reports missing R2 clearly", async () => {
+describe("Chat media store", () => {
+  it("stores chat media and rejects retired feed writes", async () => {
     const unsigned = await SELF.fetch("https://kode-relay.test/v1/feed/put", {
       method: "POST",
       headers: { "content-type": "application/json", "cf-ipcountry": "TR", "cf-connecting-ip": "198.51.100.40", "x-kode-client": "3" },
-      body: JSON.stringify({ id: "abcdefghijklmnop", kind: "post", b: "YQ==" }),
+      body: JSON.stringify({ id: "abcdefghijklmnop", kind: "media", b: "YQ==" }),
     });
     expect(unsigned.status).toBe(401);
 
     const idn = await makeIdentity();
     const put = await signedJson(idn, "/v1/feed/put", {
       id: "abcdefghijklmnop",
-      kind: "post",
+      kind: "media",
       b: "Y2lwaGVydGV4dA==",
     });
     expect([200, 503]).toContain(put.status);
     if (put.status === 503) {
       expect(((await put.json()) as { c: string }).c).toBe("feed_unavailable");
-    }
-  });
-
-  it("lists reaction children and counts one score per actor per item", async () => {
-    const author = await makeIdentity();
-    const actor = await makeIdentity();
-    const parent = "parentitemid0001";
-    const child = "reactitemid000001";
-    const putParent = await signedJson(author, "/v1/feed/put", {
-      id: parent,
-      kind: "post",
-      b: "Y2lwaGVydGV4dA==",
-    });
-    if (putParent.status === 503) {
-      expect(((await putParent.json()) as { c: string }).c).toBe("feed_unavailable");
       return;
     }
-    expect(putParent.status).toBe(200);
-    const putChild = await signedJson(actor, "/v1/feed/put", {
-      id: child,
-      kind: "react",
-      parent,
-      b: "bGlrZQ==",
-    });
-    expect(putChild.status).toBe(200);
-    const listed = await signedJson(author, "/v1/feed/list", { parent });
-    expect(listed.status).toBe(200);
-    expect(((await listed.json()) as { ids: string[] }).ids).toContain(child);
-
-    const authorHex = await identityHex(author.publicKey);
-    const first = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
-    expect(first.status).toBe(200);
-    expect(((await first.json()) as { counted: boolean }).counted).toBe(true);
-    const again = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
-    expect(again.status).toBe(409);
-    expect(((await again.json()) as { c: string }).c).toBe("duplicate_spark");
-    const selfScore = await signedJson(author, "/v1/score/add", { author: authorHex, item: parent, kind: "spark" });
-    expect(selfScore.status).toBe(403);
-    expect(((await selfScore.json()) as { c: string }).c).toBe("self_spark");
-    const undo = await signedJson(actor, "/v1/score/add", { author: authorHex, item: parent, kind: "unlike" });
-    expect(undo.status).toBe(400);
-    const reactAgain = await signedJson(actor, "/v1/feed/put", {
-      id: "reactdup1234567890",
-      kind: "react",
-      parent,
-      reactKind: "spark",
-      b: "bGlrZQ==",
-    });
-    expect(reactAgain.status).toBe(409);
-    const selfReact = await signedJson(author, "/v1/feed/put", {
-      id: "reactself123456789",
-      kind: "react",
-      parent,
-      reactKind: "spark",
-      b: "bGlrZQ==",
-    });
-    expect(selfReact.status).toBe(403);
-    const score = await signedJson(author, "/v1/score/get", {});
-    expect(score.status).toBe(200);
-    const body = (await score.json()) as { points: number; sparks: number; earned: number; spent: number };
-    expect(body.points).toBe(1);
-    expect(body.sparks).toBe(1);
-    expect(body.earned).toBe(1);
-    expect(body.spent).toBe(0);
+    const got = await signedJson(idn, "/v1/feed/get", { id: "abcdefghijklmnop" });
+    expect(got.status).toBe(200);
+    expect(((await got.json()) as { kind: string }).kind).toBe("media");
+    expect((await signedJson(idn, "/v1/feed/put", { id: "retiredpost000001", kind: "post", b: "YQ==" })).status).toBe(400);
+    expect((await signedJson(idn, "/v1/feed/list", { parent: "abcdefghijklmnop" })).status).toBe(404);
+    expect((await signedJson(idn, "/v1/score/add", { author: "a", item: "abcdefghijklmnop", kind: "spark" })).status).toBe(404);
   });
 });
-
-async function identityHex(publicKey: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", publicKey);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}

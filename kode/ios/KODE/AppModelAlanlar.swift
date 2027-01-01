@@ -37,14 +37,18 @@ extension AppModel {
         return CallChrome.alanRoomIDs(from: contactID)?.roomID
     }
 
+    var expandedMasaAlan: KodeAlan? {
+        let id = hangoutAlanID ?? masaConnectingAlanID ?? previewAlanMasaID
+        guard let id else { return nil }
+        return alanlar.first(where: { $0.id == id })
+    }
+
     var showsExpandedAlanMasa: Bool {
-        selectedTab == 3 && alanMasaPresentation == .buyuk && (isAlanHangout || previewAlanMasaID != nil)
+        alanMasaPresentation == .buyuk && expandedMasaAlan != nil
     }
 
     var showsMiniMasaBar: Bool {
-        guard isAlanHangout else { return false }
-        if showsExpandedAlanMasa { return false }
-        return alanMasaPresentation == .kucuk || selectedTab != 3 || showsAlanList || (viewingAlanID != nil && viewingAlanID != hangoutAlanID)
+        isAlanHangout && !showsExpandedAlanMasa
     }
 
     func masaRoom(for alan: KodeAlan) -> KodeAlanRoom? {
@@ -119,18 +123,17 @@ extension AppModel {
         } else if masaPreferredSeat == nil {
             masaPreferredSeat = firstOpenMasaSeat(identities: masaPreviewIdentities(for: alan))
         }
-        let keepExpanded = alanMasaPresentation == .buyuk || previewAlanMasaID == alan.id
+        let previewIdentities = masaPreviewIdentities(for: alan)
         masaConnectingAlanID = alan.id
         masaConnectStatus = "Bağlanıyor"
         KODESignpost.event("alan-sit")
-        alanMasaPresentation = keepExpanded ? .buyuk : .orta
+        KODEHaptics.light()
+        alanMasaPresentation = .buyuk
         previewAlanMasaID = nil
-        selectedTab = 3
-        pendingOpenAlanID = alan.id
         if !callSpeaker { setCallSpeaker(true) }
         restoreVisibleChrome()
         if settings.demoMode {
-            seatDemoMasa(alan: alan, room: room)
+            seatDemoMasa(alan: alan, room: room, previewIdentities: previewIdentities)
             return
         }
         if RelayRegionGate.blocked {
@@ -147,7 +150,7 @@ extension AppModel {
 
     /// Demo Masa has no relay. Seat the local user so Katıl and Masaya Otur
     /// actually place them at the table.
-    private func seatDemoMasa(alan: KodeAlan, room: KodeAlanRoom) {
+    private func seatDemoMasa(alan: KodeAlan, room: KodeAlanRoom, previewIdentities: [String]) {
         let contactID = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
         activeCall = CallRecord(
             id: UUID().uuidString,
@@ -163,7 +166,7 @@ extension AppModel {
         callMinimized = true
         callPhase = "active"
         callMuted = false
-        var identities = masaPreviewIdentities(for: alan)
+        var identities = previewIdentities
         if !identities.contains(localCallIdentity) {
             identities.append(localCallIdentity)
         }
@@ -206,13 +209,9 @@ extension AppModel {
         alanScreenTabOpen = false
         showAlanScreenViewer = false
         showsAlanList = true
-        if alanMasaPresentation == .buyuk {
-            if isAlanHangout {
-                alanMasaPresentation = .kucuk
-            } else {
-                previewAlanMasaID = nil
-                alanMasaPresentation = .orta
-            }
+        if alanMasaPresentation == .buyuk, !isAlanHangout {
+            previewAlanMasaID = nil
+            alanMasaPresentation = .orta
         }
         alanListResetTick += 1
         restoreVisibleChrome()
@@ -229,32 +228,19 @@ extension AppModel {
     }
 
     func expandAlanMasa(alan: KodeAlan? = nil) {
-        selectedTab = 3
         if isAlanHangout {
-            if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
             previewAlanMasaID = nil
         } else if let alanID = alan?.id ?? previewAlanMasaID ?? viewingAlanID {
             previewAlanMasaID = alanID
-            pendingOpenAlanID = alanID
         } else {
             return
         }
-        // Seats stay above the chat. A full-screen Masa cover hid the conversation.
-        alanMasaPresentation = .orta
-        showsAlanList = false
+        alanMasaPresentation = .buyuk
         restoreVisibleChrome()
     }
 
     func restoreAlanMasaOrta() {
-        selectedTab = 3
-        if isAlanHangout {
-            if let alanID = hangoutAlanID { pendingOpenAlanID = alanID }
-            alanMasaPresentation = .orta
-        } else {
-            previewAlanMasaID = nil
-            alanMasaPresentation = .orta
-        }
-        restoreVisibleChrome()
+        expandAlanMasa()
     }
 
     func moveMasaSeat(to seat: Int) {
@@ -284,7 +270,12 @@ extension AppModel {
             return currentMasaIdentities()
         }
         guard let room = masaRoom(for: alan) else { return [] }
-        return rosterSummaries[room.id]?.0.identities ?? demoRoomOccupancy[room.id]?.identities ?? []
+        let key = alanRoomKey(alanID: alan.id, roomID: room.id)
+        return rosterSummaries[room.id]?.0.identities
+            ?? rosterSummaries[key]?.0.identities
+            ?? demoRoomOccupancy[room.id]?.identities
+            ?? demoRoomOccupancy[key]?.identities
+            ?? []
     }
 
     func currentMasaIdentities() -> [String] {

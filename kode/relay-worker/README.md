@@ -20,8 +20,8 @@ New routes:
 - `POST /v1/sfu/status|join|push|pull|renegotiate|close|leave|roster|camera` — signed SFU proxy; Durable Object roster per room
 - `GET /v1/gifs` and `GET /v1/gif` — retired. The app talks to KLIPY directly.
 - `POST /v1/klipy/key` — signed clients receive the KLIPY client key. The Worker does not proxy GIF search or media.
-- `POST /v1/world/report` — content reports. Optional `scope`: `world` (default), `feed` (friends feed post/story id) or `user` (identity hex)
-- `POST /v1/feed/put|get|list` — signed R2 ciphertext store for KODE Feed (Worker never sees plaintext)
+- `POST /v1/report` — signed user reports. `scope` must be `user`.
+- `POST /v1/feed/put|get` — signed R2 store for chat media (`kind: media`). Feed posts, stories, and reactions are retired.
 - `POST /v1/alan/put|take` — RAM-only Alan invite cards, 24 h TTL
 
 `ALLOWED_COUNTRIES` defaults to `TR`. Empty means allow all. Non-matching `request.cf.country` gets HTTP 451 `region_not_allowed`, except `/health`. Create R2 bucket `kode-feed` and bind it as `FEED_BUCKET` before deploy.

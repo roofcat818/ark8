@@ -3,14 +3,14 @@ import KODECore
 
 /// Köz tokens for Alan Kodi room chrome. Gathered here so the redesign can switch them in one place.
 enum AlanKodiRoomChrome {
-    static var paper: Color { Koz.paper }
-    static var muted: Color { Koz.muted }
-    static var dim: Color { Koz.dim }
-    static var apricot: Color { Koz.apricot }
-    static var ember: Color { Koz.ember }
-    static var surface: Color { Koz.surface }
-    static var line: Color { Koz.line }
-    static var ink: Color { Koz.ink }
+    static var paper: Color { Kagit.ink }
+    static var muted: Color { Kagit.muted }
+    static var dim: Color { Kagit.muted }
+    static var apricot: Color { Kagit.clay }
+    static var ember: Color { Kagit.clay }
+    static var surface: Color { Kagit.sheet }
+    static var line: Color { Kagit.line }
+    static var ink: Color { Kagit.paper }
     static let side: CGFloat = 20
     static let tap: CGFloat = 44
 }

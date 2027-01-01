@@ -105,6 +105,15 @@ extension AppModel {
         return AvatarPreset.classicOne.rawValue
     }
 
+    /// Çerçeve yuvasındaki seviye. Kendinde görev seviyesi, örnek kişide kayıtlı seviye durur.
+    func avatarLevel(personID: String? = nil, name: String = "") -> Int {
+        if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: nil) {
+            if resolved == kodeID { return max(1, questState.level) }
+            if let stored = peerProfileLevels[resolved] { return max(1, stored) }
+        }
+        return 1
+    }
+
     func avatarFrame(personID: String? = nil, name: String = "", callIdentity: String? = nil) -> String? {
         if let resolved = resolvedPersonID(personID: personID, name: name, callIdentity: callIdentity) {
             if resolved == kodeID { return profile.effectiveAvatarFrame }

@@ -2,70 +2,101 @@ import SwiftUI
 import PhotosUI
 import KODECore
 
+/// ui-16 ilk açılış tanıtımı. Sohbet, Alan, Arama. Karakter seçimi burada yoktur.
 struct HowKODEWorksView: View {
     @EnvironmentObject var model: AppModel
     var onFinished: () -> Void
-    @State private var page = 0
 
-    private var english: Bool {
-        if model.language == .en { return true }
-        return false
-    }
+    private var english: Bool { model.language == .en }
 
-    private var cards: [(String, String)] {
+    private var doors: [(String, String, String, Color)] {
         if english {
             return [
-                ("Chats", "Message friends, send photos, and share Ses İzi."),
-                ("Alanlar", "Meet in text and voice rooms, and talk at the table."),
-                ("Calls", "Start a voice call from a chat."),
+                ("1", "Chat", "Messages, groups, people, call history", Kagit.clay),
+                ("2", "Alan", "Text and voice rooms, Masa, invite", Kagit.pine),
+                ("3", "Calls", "Encrypted voice calls from a chat", Kagit.gold),
             ]
         }
         return [
-            ("Sohbetler", "Arkadaşlarınla yazış, fotoğraf ve Ses İzi gönder."),
-            ("Alanlar", "Metin ve ses odalarında toplan, masada konuş."),
-            ("Aramalar", "Sohbetten sesli arama başlat."),
+            ("1", "Sohbet", "Mesaj, grup, kişi, arama geçmişi", Kagit.clay),
+            ("2", "Alan", "Metin ve ses odası, Masa, davet", Kagit.pine),
+            ("3", "Arama", "Sohbetten şifreli sesli arama", Kagit.gold),
         ]
     }
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 0) {
             HStack {
                 Spacer()
                 Button(english ? "Skip" : "Atla", action: onFinished)
-                    .foregroundStyle(model.palette.secondary)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Kagit.muted)
             }
-            Spacer()
-            KODELogo(size: 72)
-                .shadow(color: Koz.ember.opacity(0.35), radius: 18)
-            Text(cards[page].0)
-                .font(KozFont.display(28))
-                .foregroundStyle(Koz.emberGradient)
+            .padding(.horizontal, 22)
+            .padding(.top, 12)
+
+            KODELogo(size: 52)
+                .padding(.top, 28)
+            Text(english ? "Chats" : "Sohbetler")
+                .font(.system(size: 28, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+                .padding(.top, 16)
+            Text(english ? "Message friends, send photos, and share Ses İzi." : "Arkadaşlarınla yazış, fotoğraf ve Ses İzi gönder.")
+                .font(KagitFont.lead)
+                .foregroundStyle(Kagit.muted)
                 .multilineTextAlignment(.center)
-            Text(cards[page].1)
-                .font(KozFont.body(16))
-                .foregroundStyle(model.palette.text)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-            HStack(spacing: 8) {
-                ForEach(0..<cards.count, id: \.self) { index in
-                    Circle()
-                        .fill(index == page ? model.palette.accent : model.palette.elevated)
-                        .frame(width: 8, height: 8)
+                .padding(.top, 6)
+                .padding(.horizontal, 24)
+
+            VStack(spacing: 10) {
+                ForEach(doors, id: \.0) { door in
+                    HStack(spacing: 12) {
+                        Text(door.0)
+                            .font(.system(size: 16, weight: .heavy))
+                            .foregroundStyle(Kagit.sheet)
+                            .frame(width: 44, height: 44)
+                            .background(door.3)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(door.1)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
+                            Text(door.2)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Kagit.muted)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                    .background(Kagit.sheet)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Kagit.line, lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+
             Spacer()
-            Button(page == cards.count - 1 ? (english ? "Get Started" : "Başla") : (english ? "Next" : "İleri")) {
-                if page == cards.count - 1 {
-                    onFinished()
-                } else {
-                    page += 1
-                }
+
+            HStack(spacing: 6) {
+                Capsule().fill(Kagit.clay).frame(width: 18, height: 7)
+                Circle().fill(Color(hex: "D9CBB8")).frame(width: 7, height: 7)
+                Circle().fill(Color(hex: "D9CBB8")).frame(width: 7, height: 7)
             }
-            .buttonStyle(KODEPrimaryButton())
+            .padding(.bottom, 18)
+
+            Button(english ? "Continue" : "Devam", action: onFinished)
+                .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 48, radius: 16))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 48)
         }
-        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KozTransitionBackdrop(quiet: model.pausesAmbientMotion))
+        .background(Kagit.paper.ignoresSafeArea())
+        .ignoresSafeArea(edges: .bottom)
+        .accessibilityIdentifier("intro.ui16")
     }
 }
 

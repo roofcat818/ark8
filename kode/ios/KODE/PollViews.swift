@@ -11,21 +11,10 @@ struct PinnedMessageBanner: View {
         HStack(spacing: 10) {
             Button(action: onTap) {
                 HStack(spacing: 10) {
-                    Image(systemName: "pin.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Koz.apricot)
-                        .frame(width: 24, height: 24)
-                        .background(Koz.ember.opacity(0.16))
-                        .clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Sabitlenmiş mesaj")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Koz.apricot)
-                        KODEEmojiText(PinnedMessageRules.preview(text: ChatPreview.label(for: message)), size: 12, relativeTo: .caption)
-                            .font(.caption)
-                            .foregroundStyle(model.palette.text)
-                            .lineLimit(1)
-                    }
+                    Text("Sabit · \(PinnedMessageRules.preview(text: ChatPreview.label(for: message)))")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .lineLimit(1)
                     Spacer(minLength: 4)
                 }
                 .contentShape(Rectangle())
@@ -44,10 +33,9 @@ struct PinnedMessageBanner: View {
             .accessibilityLabel("Sabitlemeyi kaldır")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Koz.fold(14, sharp: 5).fill(Koz.ember.opacity(0.10)))
-        .overlay(Koz.fold(14, sharp: 5).stroke(Koz.ember.opacity(0.28), lineWidth: 1))
-        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.well))
+        .padding(.horizontal, 16)
         .padding(.top, 2)
         .padding(.bottom, 8)
     }
@@ -91,9 +79,9 @@ struct PollBubbleCard: View {
                     } label: {
                         ZStack(alignment: .leading) {
                             GeometryReader { geo in
-                                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                    .fill(selected ? Koz.ember.opacity(0.24) : Koz.layer)
-                                    .frame(width: max(0, geo.size.width * fraction))
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(selected ? Kagit.meBubble : Kagit.well)
+                                    .frame(width: max(8, geo.size.width * max(fraction, 0.02)))
                                     .animation(KODEMotion.snap, value: fraction)
                             }
                             HStack(spacing: 8) {
@@ -114,12 +102,8 @@ struct PollBubbleCard: View {
                             .padding(.horizontal, 11)
                             .padding(.vertical, 9)
                         }
-                        .background(model.palette.background.opacity(0.55))
-                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .stroke(selected ? Koz.ember.opacity(0.7) : model.palette.hairline, lineWidth: 1)
-                        )
+                        .background(Kagit.well)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     .buttonStyle(KODEPressButtonStyle())
                     .disabled(state.poll.closed)
@@ -140,11 +124,11 @@ struct PollBubbleCard: View {
         }
         .padding(12)
         .frame(maxWidth: 290, alignment: .leading)
-        .background(model.palette.surface)
+        .background(Kagit.sheet)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(model.palette.hairline, lineWidth: 1)
+                .stroke(Kagit.line, lineWidth: 1)
         )
     }
 }

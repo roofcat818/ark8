@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 final class KODETheme: ObservableObject {
     static let shared = KODETheme()
-    @Published private(set) var kind: AppThemeKind = .graphite
+    @Published private(set) var kind: AppThemeKind = .paper
 
     var tokens: KozTokens { KozTokens.make(kind) }
 
@@ -19,7 +19,7 @@ final class KODETheme: ObservableObject {
 
 enum KozThemeStore {
     /// Koz renkleri görünüm gövdesinden okunur. Güncelleme KODETheme yayınından gelir.
-    nonisolated(unsafe) static var kind: AppThemeKind = .graphite
+    nonisolated(unsafe) static var kind: AppThemeKind = .paper
     static func apply(_ kind: AppThemeKind) {
         Self.kind = kind
         if Thread.isMainThread {
@@ -83,13 +83,13 @@ struct KozTokens {
             )
         case .paper:
             return KozTokens(
-                ink: Color(hex: "F6F1E8"), surface: Color(hex: "FFFBF5"), layer: Color(hex: "F3EBE0"), raised: Color(hex: "E9DFD2"),
-                line: Color(hex: "D9CBBA"), lineStrong: Color(hex: "C4B3A0"), paper: Color(hex: "2A211C"), muted: Color(hex: "6F6258"), dim: Color(hex: "8A7B70"),
-                ember: Color(hex: "C4513F"), apricot: Color(hex: "C47A32"), emberSoft: Color(hex: "E7B2A6"),
-                water: Color(hex: "2F7EAE"), spark: Color(hex: "B8860B"), ok: Color(hex: "2F8A5B"), teal: Color(hex: "1F8A7A"), danger: Color(hex: "C43B4E"), onEmber: Color(hex: "FFF8F2"), onPaper: Color(hex: "FFF8F2"),
-                bubbleMineStart: Color(hex: "F3D2B0"), bubbleMineEnd: Color(hex: "E8B48A"), bubbleMineText: Color(hex: "2A1620"),
-                bubbleTheirsStart: Color(hex: "FFFBF5"), bubbleTheirsEnd: Color(hex: "F3EBE0"), bubbleTheirsLine: Color(hex: "D9CBBA"),
-                cardTop: Color(hex: "FFFBF5"), cardBottom: Color(hex: "F6F1E8"), glowWarm: Color(hex: "F0E2D4"), glowCool: Color(hex: "E4EAF0")
+                ink: Color(hex: "F3EADC"), surface: Color(hex: "FFF8EE"), layer: Color(hex: "EFE4D4"), raised: Color(hex: "E2D4C2"),
+                line: Color(hex: "E2D4C2"), lineStrong: Color(hex: "D4C4B0"), paper: Color(hex: "1C1612"), muted: Color(hex: "6F6258"), dim: Color(hex: "8A7B70"),
+                ember: Color(hex: "C4513F"), apricot: Color(hex: "A67C2D"), emberSoft: Color(hex: "F0C2B4"),
+                water: Color(hex: "2F7EAE"), spark: Color(hex: "A67C2D"), ok: Color(hex: "2F8A5B"), teal: Color(hex: "1F5C52"), danger: Color(hex: "C4513F"), onEmber: Color(hex: "FFF8EE"), onPaper: Color(hex: "FFF8EE"),
+                bubbleMineStart: Color(hex: "F0C2B4"), bubbleMineEnd: Color(hex: "F0C2B4"), bubbleMineText: Color(hex: "1C1612"),
+                bubbleTheirsStart: Color(hex: "FFF8EE"), bubbleTheirsEnd: Color(hex: "FFF8EE"), bubbleTheirsLine: Color(hex: "E2D4C2"),
+                cardTop: Color(hex: "FFF8EE"), cardBottom: Color(hex: "F3EADC"), glowWarm: Color(hex: "F3EADC"), glowCool: Color(hex: "F3EADC")
             )
         case .surprise:
             return KozTokens.surprise
@@ -454,11 +454,11 @@ struct KozChip: View {
                     .lineLimit(1)
                 if badge > 0 { KozCount(count: badge) }
             }
-            .foregroundStyle(selected ? Koz.emberSoft : Koz.muted)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 30)
-            .background(Capsule().fill(selected ? Koz.ember.opacity(0.16) : Koz.layer))
-            .overlay(Capsule().stroke(selected ? Koz.ember.opacity(0.6) : Koz.line, lineWidth: 1))
+            .foregroundStyle(selected ? Kagit.sheet : Kagit.muted)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 32)
+            .background(Capsule().fill(selected ? Kagit.ink : Color.clear))
+            .overlay(Capsule().stroke(selected ? Color.clear : Kagit.line, lineWidth: 1))
             .contentShape(Capsule())
         }
         .buttonStyle(KODEPressButtonStyle())
@@ -762,14 +762,14 @@ struct KozBubble: ViewModifier {
     var highlighted = false
 
     func body(content: Content) -> some View {
-        let shape = KODEBubbleShape(outgoing: outgoing)
+        let paper = KODETheme.shared.kind.isLight
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         content
-            .padding(.horizontal, compact ? 10 : 13)
+            .padding(.horizontal, compact ? 10 : 12)
             .padding(.vertical, compact ? 7 : 10)
-            .background(outgoing ? Koz.mineGradient : Koz.theirsGradient)
+            .background(paper ? (outgoing ? Kagit.meBubble : Kagit.sheet) : (outgoing ? Koz.bubbleMineEnd : Koz.bubbleTheirsEnd))
             .clipShape(shape)
-            .overlay(shape.stroke(highlighted ? Koz.spark : (outgoing ? Color.clear : Koz.bubbleTheirsLine), lineWidth: highlighted ? 2 : 1))
-            .shadow(color: outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22), radius: 6, y: 3)
+            .overlay(shape.stroke(highlighted ? Kagit.clay : (outgoing || !paper ? Color.clear : Kagit.line), lineWidth: highlighted ? 2 : 1))
     }
 }
 

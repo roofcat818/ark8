@@ -336,78 +336,30 @@ struct SettingsHubView: View {
         return VStack(spacing: 0) {
             if activeSpark != nil || activeCover != nil || !model.ownedProfileCoverStyles.isEmpty {
                 let sparkChar = activeSpark
-                // Full-bleed header banner — fully visible by default without pulling down.
-                ZStack(alignment: .top) {
-                    if let cover = activeCover {
-                        SparkProfileCoverView(
-                            style: cover,
-                            height: profileOnly ? 320 : 176,
-                            animated: motionAllowed,
-                            fadeToColor: profileOnly ? Koz.ink : model.palette.surface
-                        )
-                        .id(cover.rawValue)
-                    } else {
-                        LinearGradient(
-                            colors: [
-                                (sparkChar?.primaryColor ?? Koz.apricot).opacity(0.22),
-                                (sparkChar?.secondaryColor ?? Koz.ember).opacity(0.10),
-                                model.palette.surface
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 112)
-                    }
-
-                    HStack(spacing: 8) {
-                        Spacer(minLength: 8)
-                        ProfileCoverToggleButton(isOn: activeCover != nil, accent: sparkChar?.primaryColor ?? Koz.apricot) {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                model.setProfileCoverEnabled(activeCover == nil)
-                            }
+                ZStack(alignment: .topTrailing) {
+                    KagitCoverHero(
+                        cover: activeCover ?? sparkChar?.defaultProfileCoverStyle,
+                        character: sparkChar,
+                        frameStyle: sparkChar.map { model.profile.frameStyle(for: $0) },
+                        pose: sparkChar.map { model.profile.ozelPose(for: $0) },
+                        level: model.questState.level,
+                        name: model.profile.displayName,
+                        coverHeight: profileOnly ? 220 : 168,
+                        faceSize: 72,
+                        cornerRadius: 0,
+                        animated: motionAllowed,
+                        fadeToColor: Kagit.ink,
+                        showsSavedScene: true
+                    )
+                    ProfileCoverToggleButton(isOn: activeCover != nil, accent: sparkChar?.primaryColor ?? Koz.apricot) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            model.setProfileCoverEnabled(activeCover == nil)
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
-
-                // The active avatar decides the character. The cover is only the banner behind it.
-                ZStack(alignment: .bottomTrailing) {
-                    Group {
-                        if let sparkChar {
-                            ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
-                                SparkHeroProfileAvatar(
-                                    character: sparkChar,
-                                    frameStyle: model.profile.frameStyle(for: sparkChar),
-                                    size: 124,
-                                    animated: motionAllowed,
-                                    unlockedUpgradeIDs: model.activeUpgradeIDs(for: sparkChar),
-                                    showsSavedScene: true,
-                                    ozelPose: model.profile.ozelPose(for: sparkChar),
-                                    level: model.questState.level
-                                )
-                            }
-                        } else {
-                            ProfileCardAvatarButton(personID: model.kodeID, heroSize: 124) {
-                                BasicProfileFrameAvatar(
-                                    assetName: model.profile.avatarPreset == .spark ? "spark_basic" : "profile_basic",
-                                    size: 124,
-                                    level: model.questState.level,
-                                    animated: motionAllowed
-                                ) {
-                                    if model.profile.avatarPreset == .spark {
-                                        ProfileAvatarView(size: 124)
-                                    } else {
-                                        ProfilePhotoFace(personID: model.kodeID, name: model.ownFeedAuthorName(), size: 124)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .overlay(alignment: .topLeading) {
-                        OwnStorySparkButton(side: 18)
-                            .offset(x: -4, y: -2)
-                    }
+                .overlay(alignment: .bottomTrailing) {
                     NavigationLink {
                         IdentityProfileSettings()
                     } label: {
@@ -423,10 +375,9 @@ struct SettingsHubView: View {
                     }
                     .buttonStyle(KODEPressButtonStyle())
                     .accessibilityLabel("Profili düzenle")
-                    .offset(x: -6, y: -6)
+                    .padding(.trailing, 8)
                 }
                 .padding(.bottom, 6)
-                .padding(.top, activeCover != nil ? -72 : -58)
             } else {
                 ZStack {
                     KODEAurora().frame(width: 180, height: 112)
@@ -891,7 +842,7 @@ struct CallRadioSettings: View {
                 KODEGroupedCard(title: "Arama") {
                     Toggle("Hoparlörü varsayılan yap", isOn: bind(\.preferSpeaker)).padding(14)
                     KODEHairline()
-                    Toggle("Görüntülü aramada kamerayı aç", isOn: bind(\.cameraDefaultOn)).padding(14)
+                    EmptyView()
                 }
                 settingsFooter("Arama sohbetin içinden başlar. Geçmiş ayrı sekmede durmaz.")
                 KODEGroupedCard(title: "Ses İzi") {

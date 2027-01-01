@@ -90,7 +90,7 @@ extension AppModel {
         return [
             "enabled": PresenceRules.shouldNotify(local: profile.presence.kind),
             "quietHours": settings.quietHours,
-            "notifyLikes": settings.notifyLikes,
+            "notifyLikes": true,
             "notifyMentions": settings.notifyMentions,
             "nudgeEnabled": settings.nudgeEnabled,
             "blockedSenders": blockedSenders,

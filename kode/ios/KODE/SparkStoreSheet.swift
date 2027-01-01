@@ -20,10 +20,12 @@ struct SparkStoreSheet: View {
     }
 
     var inHub = false
+    private let startInStudio: Bool
     @State private var activeTab: StoreTab
 
     init(inHub: Bool = false, startInStudio: Bool = false) {
         self.inHub = inHub
+        self.startInStudio = startInStudio
         _activeTab = State(initialValue: startInStudio ? .studio : .store)
     }
     @State private var storeFilter: StoreFilter = .all
@@ -33,6 +35,7 @@ struct SparkStoreSheet: View {
     @State private var detailCharacter: SparkCharacterID?
     @State private var showSparkHistory = false
     @State private var studioPreviewAnimated = true
+    @State private var studioMix = false
     private var studioMotion: Bool { !model.pausesAmbientMotion }
 
     private var ownedCharacterCount: Int {
@@ -43,28 +46,11 @@ struct SparkStoreSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                GeometryReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                        if !inHub {
-                            balanceHeader
-                        }
-
-                        if !inHub { modeSwitcher }
-
-                        if activeTab == .store {
-                            storeContent
-                        } else {
-                            studioContent
-                        }
-                    }
-                        .frame(width: max(0, proxy.size.width - 32), alignment: .leading)
-                        .padding(16)
-                        .padding(.bottom, 16)
-                    }
+                if activeTab == .studio {
+                    KagitStudioScreen()
+                } else {
+                    KagitStoreScreen()
                 }
-                .modifier(WorldHubHeaderInset(enabled: inHub, accessory: modeSwitcher.padding(.horizontal, KozLayout.gutter)))
-                .background(KozBackdrop())
 
                 if let ch = celebratingCharacter {
                     SparkUnlockCelebrationOverlay(
@@ -79,8 +65,7 @@ struct SparkStoreSheet: View {
                     .zIndex(50)
                 }
             }
-            .navigationTitle("Spark")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .modifier(EmbeddedTabRootChrome(embedded: inHub))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -108,7 +93,7 @@ struct SparkStoreSheet: View {
                 }
             }
             .task {
-                if model.sparkHubStartsInStudio {
+                if startInStudio || model.sparkHubStartsInStudio {
                     activeTab = .studio
                     model.sparkHubStartsInStudio = false
                 }
@@ -529,6 +514,11 @@ struct SparkStoreSheet: View {
         let borderCol = borderColor(for: ch)
 
         return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                KozChip(title: "Hazır paket", selected: !studioMix) { studioMix = false }
+                KozChip(title: "Karıştır", selected: studioMix) { studioMix = true }
+                Spacer(minLength: 0)
+            }
             // 1. Active Spark Avatar Selector (all owned Spark avatars)
             VStack(alignment: .leading, spacing: 10) {
                 Text("AKTİF SPARK AVATARIN")
@@ -699,29 +689,7 @@ struct SparkStoreSheet: View {
                         .buttonStyle(KODEPillButtonStyle(role: .primary))
                     }
 
-                    Button {
-                        model.haptics.nudgeBurst()
-                        model.haptics.playNudgeSound()
-                        model.haptics.playThunder(underlay: true)
-                        model.haptics.thunderStrikes()
-                        model.nudgeBurst = NudgeBurstState(
-                            contactID: model.kodeID,
-                            name: model.ownFeedAuthorName(),
-                            trigger: (model.nudgeBurst?.trigger ?? 0) + 1,
-                            spark: true,
-                            mistik: ch == .mistik,
-                            sparkCharacter: ch,
-                            received: false
-                        )
-                        let trigger = model.nudgeBurst?.trigger
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.55) {
-                            if model.nudgeBurst?.trigger == trigger { model.nudgeBurst = nil }
-                        }
-                    } label: {
-                        Label("Lightning", systemImage: "bolt.fill")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
+                    EmptyView()
                 }
             }
             .padding(14)
@@ -829,7 +797,7 @@ struct SparkStoreSheet: View {
             SparkCharacterBadge(
                 character: character,
                 size: side,
-                animated: false,
+                animated: !model.pausesAmbientMotion,
                 interactive: false,
                 frameStyle: frame,
                 ozelPose: model.profile.ozelPose(for: character),

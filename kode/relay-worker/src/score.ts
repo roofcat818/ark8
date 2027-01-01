@@ -1,43 +1,29 @@
 import type { Env } from "./env";
-import { FEED_ID_RE } from "./feedstore";
-import { countWorldSparks } from "./world";
 
 /** KODE World Sparks needed for one Spark point. */
 export const WORLD_SPARKS_PER_POINT = 5;
 
 const AUTHOR_RE = /^[0-9a-f]{64}$/;
-const SCORE_KINDS = new Set(["like", "spark", "unlike"]);
 
 export function scoreObjectKey(author: string, item: string, actor: string): string {
   return `score/${author}/${item}/${actor}`;
 }
 
-export function isSparkKind(kind: string): boolean {
-  return kind === "like" || kind === "spark";
-}
-
-export async function addScore(
-  env: Env,
-  actor: string,
-  author: string,
-  item: string,
-  kind: string,
-): Promise<{ ok: true; counted: boolean } | { ok: false; status: number; c: string }> {
-  if (!env.FEED_BUCKET) return { ok: false, status: 503, c: "feed_unavailable" };
-  const normAuthor = author.trim().toLowerCase();
-  const normActor = actor.trim().toLowerCase();
-  if (!AUTHOR_RE.test(normAuthor) || !AUTHOR_RE.test(normActor) || !FEED_ID_RE.test(item) || !SCORE_KINDS.has(kind)) {
-    return { ok: false, status: 400, c: "bad_score" };
-  }
-  if (kind === "unlike") return { ok: false, status: 400, c: "spark_locked" };
-  if (normActor === normAuthor) return { ok: false, status: 403, c: "self_spark" };
-  const key = scoreObjectKey(normAuthor, item, normActor);
-  const existing = await env.FEED_BUCKET.head(key);
-  if (existing) return { ok: false, status: 409, c: "duplicate_spark" };
-  await env.FEED_BUCKET.put(key, new Uint8Array([1]), {
-    customMetadata: { kind: "spark", actor: normActor, author: normAuthor, item },
-  });
-  return { ok: true, counted: true };
+/** Counts stored World Sparks so an existing balance does not drop when the World routes are removed. */
+async function countWorldSparks(env: Env, author: string): Promise<number> {
+  if (!env.FEED_BUCKET || !AUTHOR_RE.test(author)) return 0;
+  let count = 0;
+  let cursor: string | undefined;
+  do {
+    const listed = await env.FEED_BUCKET.list({ prefix: `worldspark/${author}/`, cursor, limit: 500 });
+    for (const object of listed.objects) {
+      const actor = object.key.split("/").pop() ?? "";
+      if (!AUTHOR_RE.test(actor) || actor === author) continue;
+      count += 1;
+    }
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return count;
 }
 
 export async function readScore(

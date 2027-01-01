@@ -5,7 +5,7 @@ extension RelayClient {
     /// Same endpoint as KODE World reports, with a scope for feed items and users.
     func reportContent(scope: String, id: String, reason: String) async -> (ok: Bool, code: String?) {
         await withCheckedContinuation { continuation in
-            postJSON(path: "/v1/world/report", body: ["scope": scope, "id": id, "reason": reason]) { ok, json in
+            postJSON(path: "/v1/report", body: ["scope": scope, "id": id, "reason": reason]) { ok, json in
                 continuation.resume(returning: (ok, json?["c"] as? String))
             }
         }

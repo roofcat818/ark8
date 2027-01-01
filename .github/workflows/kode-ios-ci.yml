@@ -47,7 +47,7 @@ jobs:
 
   ios:
     name: iOS build and unit tests
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Check out repository

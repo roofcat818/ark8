@@ -169,6 +169,290 @@ extension AppModel {
     }
     var blockedContacts: [Contact] { contacts.filter(\.blocked) }
 
+    /// Kabul çekimi için ui-02 / ui-04 / ui-07 / ui-08 örnek yerleşimi. Yalnız başlatma argümanıyla.
+    func ensureKagitHomeDemo() {
+        onboarded = true
+        locked = false
+        settings.theme = .paper
+        settings.demoMode = true
+        settings.nowPlayingSource = "manual"
+        KODETheme.shared.apply(.paper)
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        profile.presence = .online
+        profile.avatarPreset = .mistik
+        profile.mistikFrameStyle = SparkFrameStyle.mistikPrismatic.rawValue
+        profile.notes = ["Akşam buradayım", "", ""]
+        profile.selectedNoteIndex = 0
+        applyLocalNowPlaying(NowPlayingTrack(title: "Gece", artist: "", source: "manual", url: ""))
+        UserDefaults.standard.set("kaan", forKey: "kode.username")
+        ownedSparkItems.insert(SparkStoreCatalog.mistikAvatarItemID)
+        sparkBalanceFifths = 128 * SparkPoints.fifthsPerPoint
+        questState = QuestStateSnapshot(
+            level: 12,
+            xp: 1200,
+            currentLevelXP: 1000,
+            nextLevelXP: 1400,
+            progress: 0.5,
+            referralCount: 0,
+            alanLiveSeconds: 0,
+            voiceCallSeconds: 0,
+            claimableCount: 2,
+            quests: []
+        )
+        peerProfileLevels = [
+            "KODE-KAGIT-ECE": 8,
+            "KODE-KAGIT-LARA": 5,
+            "KODE-KAGIT-MERT": 11,
+            "KODE-KAGIT-CAN": 4,
+            "KODE-KAGIT-ARDA": 6,
+        ]
+        settings.biometricLock = true
+        settings.powerSaving = false
+        settings.preferSpeaker = true
+        settings.hideNotificationPreview = false
+
+        let now = Date()
+        let expiry = now.addingTimeInterval(60 * 60 * 20)
+        func peer(_ id: String, _ name: String, _ preset: AvatarPreset, online: Bool) -> Contact {
+            var contact = Contact(
+                id: id,
+                displayName: name,
+                statusText: "",
+                agreementPub: Data(repeating: 3, count: 32),
+                signingPub: Data(repeating: 4, count: 32),
+                verified: true,
+                blockedUnknown: false,
+                isDemo: true
+            )
+            contact.friendship = "friends"
+            contact.avatarPreset = preset.rawValue
+            contact.avatarFrame = preset.sparkCharacter?.defaultFrameStyle.rawValue
+            contact.presence = online ? .online : .offline
+            return contact
+        }
+        var ece = peer("KODE-KAGIT-ECE", "Ece", .pera, online: true)
+        ece.avatarFrame = SparkFrameStyle.peraSwing.rawValue
+        var lara = peer("KODE-KAGIT-LARA", "Lara", .lop, online: true)
+        lara.avatarFrame = SparkFrameStyle.lopZigzag.rawValue
+        var mert = peer("KODE-KAGIT-MERT", "Mert", .sakal, online: false)
+        mert.avatarFrame = SparkFrameStyle.sakalCoffee.rawValue
+        var can = peer("KODE-KAGIT-CAN", "Can", .minder, online: false)
+        can.avatarFrame = SparkFrameStyle.minderWave.rawValue
+        var arda = peer("KODE-KAGIT-ARDA", "Arda", .duman, online: false)
+        arda.avatarFrame = SparkFrameStyle.dumanSmoke.rawValue
+        arda.chatHidden = true
+        contacts = [ece, lara, mert, can, arda]
+
+        func message(_ id: String, thread: String, text: String, outgoing: Bool, at: Date) -> ChatMessage {
+            ChatMessage(
+                id: id,
+                contactID: thread,
+                kind: .text,
+                text: text,
+                audioFile: nil,
+                mediaFile: nil,
+                outgoing: outgoing,
+                createdAt: at,
+                expiresAt: expiry,
+                status: .read,
+                replyTo: nil,
+                reaction: nil,
+                listened: true,
+                collapsed: false
+            )
+        }
+        let cal = Calendar.current
+        let t2102 = now.addingTimeInterval(-120)
+        let t2041 = now.addingTimeInterval(-400)
+        let t1918 = now.addingTimeInterval(-900)
+        let yesterday = cal.date(byAdding: .day, value: -1, to: now) ?? now
+        messages = [
+            message("k-ece-1", thread: ece.id, text: "Akşam Pera sahnesindeyim", outgoing: false, at: t2102),
+            message("k-ece-2", thread: ece.id, text: "Akşam Pera sahnesindeyim", outgoing: false, at: t2102.addingTimeInterval(1)),
+            message("k-lara-1", thread: lara.id, text: "Ses İzi · 0:12", outgoing: false, at: t1918),
+            message("k-mert-1", thread: mert.id, text: "Anket: yarın hangi oyun?", outgoing: false, at: yesterday),
+            message("k-can-1", thread: can.id, text: "Cevapsız arama", outgoing: false, at: yesterday),
+            message("k-grp-1", thread: "g:kod-ekibi", text: "Arda: oda açıldı", outgoing: false, at: t2041)
+        ]
+        keptMessageIDs.formUnion(["k-mert-1", "k-can-1"])
+        chatLastRead[ece.id] = t2102.addingTimeInterval(-30)
+        chatLastRead[lara.id] = t1918.addingTimeInterval(-30)
+        chatLastRead[mert.id] = now
+        chatLastRead[can.id] = now
+        chatLastRead["g:kod-ekibi"] = t2041
+        messageQueryCache.removeAll()
+
+        groups = [
+            KodeGroup(
+                id: "kod-ekibi",
+                name: "Kod Ekibi",
+                key: Data(repeating: 9, count: 32),
+                members: [
+                    GroupMember(id: kodeID, role: .admin, displayName: "Kaan"),
+                    GroupMember(id: arda.id, role: .member, displayName: "Arda")
+                ],
+                createdAt: now
+            )
+        ]
+        var members = [GroupMember(id: kodeID, role: .admin, displayName: "Kaan")]
+        for contact in contacts {
+            members.append(GroupMember(id: contact.id, role: .member, displayName: contact.displayName))
+        }
+        while members.count < 18 {
+            let n = members.count
+            members.append(GroupMember(id: "KODE-KAGIT-UYE-\(n)", role: .member, displayName: "Üye \(n)"))
+        }
+        alanlar = [
+            KodeAlan(
+                id: "alan-kod-ekibi",
+                name: "Kod Ekibi",
+                key: Data(repeating: 7, count: 32),
+                inviteCode: "KODEKIBI",
+                members: members,
+                rooms: [
+                    KodeAlanRoom(id: "genel", name: "genel"),
+                    KodeAlanRoom(id: "duyuru", name: "duyuru"),
+                    KodeAlanRoom(id: "oyun", name: "oyun"),
+                    KodeAlanRoom(id: "gece", name: "Gece odası", kind: "voice"),
+                    KodeAlanRoom(id: "sakin", name: "Sakin oda", kind: "voice")
+                ],
+                createdAt: now
+            )
+        ]
+        if let cover = UIImage(named: "MistikProfileCover")?.jpegData(compressionQuality: 0.86) {
+            alanlar[0].coverJPEG = cover
+        }
+        if let icon = UIImage(named: "MistikAvatar_static")?.jpegData(compressionQuality: 0.9) {
+            alanlar[0].iconJPEG = MediaSanitizer.alanIconJPEG(from: icon) ?? icon
+        }
+        let geceMembers = Array(members.prefix(6))
+        var gece = KodeAlan(
+            id: "alan-gece-atolyesi",
+            name: "Gece Atölyesi",
+            key: Data(repeating: 8, count: 32),
+            inviteCode: "GECEATO",
+            members: geceMembers,
+            rooms: [
+                KodeAlanRoom(id: "gece-genel", name: "genel"),
+                KodeAlanRoom(id: "gece-ses", name: "Ses", kind: "voice")
+            ],
+            createdAt: now.addingTimeInterval(-3600)
+        )
+        if let cover = UIImage(named: "LopProfileCover")?.jpegData(compressionQuality: 0.86) {
+            gece.coverJPEG = cover
+        }
+        if let icon = UIImage(named: "PeraAvatar_static")?.jpegData(compressionQuality: 0.9) {
+            gece.iconJPEG = MediaSanitizer.alanIconJPEG(from: icon) ?? icon
+        }
+        alanlar.append(gece)
+        let geceThread = CallChrome.alanRoomContactID(alanID: gece.id, roomID: "gece-genel")
+        messages.append(
+            message("k-gece-1", thread: geceThread, text: "Kodi: Oylama 18:00'de kapanır.", outgoing: false, at: now.addingTimeInterval(-1800))
+        )
+        messages.append(
+            message("k-gece-2", thread: geceThread, text: "Atölye bu akşam açık.", outgoing: false, at: now.addingTimeInterval(-1700))
+        )
+        let kodThread = CallChrome.alanRoomContactID(alanID: "alan-kod-ekibi", roomID: "genel")
+        messages.append(
+            message("k-alan-1", thread: kodThread, text: "Oda açık. Gelen yazsın.", outgoing: false, at: now.addingTimeInterval(-200))
+        )
+        chatLastRead[kodThread] = now.addingTimeInterval(-400)
+        let geceVoice = alanRoomKey(alanID: "alan-kod-ekibi", roomID: "gece")
+        demoRoomOccupancy[geceVoice] = RosterSummary(room: geceVoice, count: 3, cameras: 0, identities: ["KODE-KAGIT-ECE", "KODE-KAGIT-ARDA", "KODE-KAGIT-LARA"])
+        demoRoomOccupancy["gece"] = demoRoomOccupancy[geceVoice]
+        calls = [
+            CallRecord(
+                id: "kagit-call-ece",
+                contactID: ece.id,
+                contactName: ece.displayName,
+                outgoing: true,
+                missed: false,
+                startedAt: t2102,
+                duration: 4 * 60 + 12,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            ),
+            CallRecord(
+                id: "kagit-call-can",
+                contactID: can.id,
+                contactName: can.displayName,
+                outgoing: false,
+                missed: true,
+                startedAt: yesterday,
+                duration: 0,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            ),
+            CallRecord(
+                id: "kagit-call-arda",
+                contactID: arda.id,
+                contactName: arda.displayName,
+                outgoing: false,
+                missed: false,
+                startedAt: yesterday.addingTimeInterval(-600),
+                duration: 68,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            )
+        ]
+        feedActivity = (0..<3).map { index in
+            FeedActivityItem(
+                id: "kagit-note-\(index)",
+                postID: "kagit",
+                kind: "friend",
+                actorID: ece.id,
+                actorName: "Ece",
+                text: "Bildirim",
+                createdAt: now,
+                read: false
+            )
+        }
+        showsAlanList = true
+        lastVisitedAlanID = "alan-kod-ekibi"
+        latestAlanIsNew = false
+        UserDefaults.standard.set("alan-kod-ekibi", forKey: "kode.lastVisitedAlanID")
+        UserDefaults.standard.set(false, forKey: "kode.latestAlanIsNew")
+        if let tabArg = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("-KODEKagitTab=") }) {
+            switch tabArg.dropFirst("-KODEKagitTab=".count) {
+            case "alan": selectedTab = 3
+            case "sahne": selectedTab = 2
+            case "sen": selectedTab = 4
+            default: selectedTab = 0
+            }
+        } else {
+            selectedTab = 0
+        }
+        persist()
+    }
+
+    /// Sahne sekmesine ilk giriş çekimi. Karakter yok; ui-16 atlanır.
+    func ensureKagitFirstSahneVisit() {
+        onboarded = true
+        locked = false
+        settings.theme = .paper
+        settings.demoMode = true
+        KODETheme.shared.apply(.paper)
+        profile.displayName = "Kaan"
+        profile.setupComplete = true
+        profile.presence = .online
+        profile.avatarPreset = .classicOne
+        profile.frontFace = ProfileFace.photo.rawValue
+        settings.biometricLock = false
+        settings.pinLock = false
+        locked = false
+        UserDefaults.standard.set(true, forKey: "kode.guide.seen")
+        UserDefaults.standard.removeObject(forKey: AppModel.sahneFirstOpenOwnedKey)
+        ownedSparkItems = []
+        UserDefaults.standard.set([String](), forKey: "kode.ownedSparkItems")
+        if ProcessInfo.processInfo.arguments.contains("-KODEKagitTab=sahne") {
+            selectedTab = 2
+        } else {
+            selectedTab = 0
+        }
+        persist()
+    }
+
     func ensureDemoPeer() {
         if contacts.contains(where: { $0.isDemo }) { return }
         let peer = LocalIdentity.generate()
@@ -256,6 +540,8 @@ extension AppModel {
         profile.displayName = "Kaan"
         profile.setupComplete = true
         settings.demoMode = true
+        settings.theme = .paper
+        KODETheme.shared.apply(.paper)
         selectedTab = 3
         if alanlar.contains(where: { $0.name == "Kod Ekibi" }) {
             if (ProcessInfo.processInfo.arguments.contains("-KODEStoryInviteCardPreviewCover")
@@ -305,7 +591,7 @@ extension AppModel {
                     pendingOpenAlanID = alan.id
                     pendingOpenRoomID = "room-genel"
                     previewAlanMasaID = alan.id
-                    alanMasaPresentation = .orta
+                    alanMasaPresentation = .buyuk
                     showsAlanList = false
                 }
             }
@@ -395,7 +681,7 @@ extension AppModel {
             pendingOpenAlanID = alan.id
             pendingOpenRoomID = "room-genel"
             previewAlanMasaID = alan.id
-            alanMasaPresentation = .orta
+            alanMasaPresentation = .buyuk
             showsAlanList = false
         }
         if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")

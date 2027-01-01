@@ -9,7 +9,7 @@ final class SparkHelperIntentTests: XCTestCase {
         XCTAssertEqual(SparkHelperIntent.resolve("KİM ÇEVRİMİÇİ?")?.command, "/kim-cevrimici")
         XCTAssertEqual(SparkHelperIntent.resolve("masada kim var")?.command, "/masa-durumu")
         XCTAssertEqual(SparkHelperIntent.resolve("mağazada ne alabilirim")?.command, "/magaza")
-        XCTAssertEqual(SparkHelperIntent.resolve("yeni hikâyeler var mı")?.command, "/hikaye")
+        XCTAssertNil(SparkHelperIntent.resolve("yeni hikâyeler var mı"))
         XCTAssertEqual(SparkHelperIntent.resolve("durumumu değiştir")?.command, "/durum")
         XCTAssertEqual(SparkHelperIntent.resolve("arkadaşımı davet etmek istiyorum")?.command, "/alan-davet")
         XCTAssertEqual(SparkHelperIntent.resolve("oda aç")?.command, "/oda-ac")

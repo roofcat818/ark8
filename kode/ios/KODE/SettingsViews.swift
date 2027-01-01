@@ -20,28 +20,20 @@ struct IdentityProfileSettings: View {
                 KODEGroupedCard(title: "Profil Fotoğrafı") {
                     VStack(spacing: 14) {
                         if let activeChar = model.activeSparkCharacter {
-                            ZStack {
-                                if let cover = model.activeProfileCover {
-                                    SparkProfileCoverView(
-                                        style: cover,
-                                        height: 124,
-                                        animated: !model.pausesAmbientMotion,
-                                        fadeToColor: model.palette.surface
-                                    )
-                                    .id(cover.rawValue)
-                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                }
-                                SparkHeroProfileAvatar(
-                                    character: activeChar,
-                                    frameStyle: model.profile.frameStyle(for: activeChar),
-                                    size: 102,
-                                    animated: !model.pausesAmbientMotion,
-                                    interactive: true,
-                                    showsSavedScene: true,
-                                    ozelPose: model.profile.ozelPose(for: activeChar),
-                                    level: model.questState.level
-                                )
-                            }
+                            KagitCoverHero(
+                                cover: model.activeProfileCover ?? activeChar.defaultProfileCoverStyle,
+                                character: activeChar,
+                                frameStyle: model.profile.frameStyle(for: activeChar),
+                                pose: model.profile.ozelPose(for: activeChar),
+                                level: model.questState.level,
+                                name: model.profile.displayName,
+                                coverHeight: 148,
+                                faceSize: 56,
+                                cornerRadius: 16,
+                                animated: !model.pausesAmbientMotion,
+                                fadeToColor: Kagit.ink,
+                                showsSavedScene: true
+                            )
                         } else {
                             KAvatar(name: model.ownFeedAuthorName(), personID: model.kodeID, size: 96, animated: true,
                                     face: model.canFlipProfileFace(personID: model.kodeID) ? .avatar : .photo)
@@ -444,11 +436,9 @@ struct NotificationSettings: View {
                 KODEGroupedCard(title: "Arama ve akış") {
                     Toggle("Arama bildirimleri", isOn: bind(\.callNotifications)).padding(14)
                     KODEHairline()
-                    Toggle("Beğeni bildirimleri", isOn: bind(\.notifyLikes)).padding(14)
-                    KODEHairline()
                     Toggle("Bahsetme bildirimleri", isOn: bind(\.notifyMentions)).padding(14)
                 }
-                settingsFooter("Beğeniler Bildirimler kutusuna düşer. Yanıtlar özel mesaj olarak gelir.")
+                settingsFooter("Yanıtlar özel mesaj olarak gelir.")
             }
             .padding(.vertical, 12)
             .tint(model.palette.accent)
@@ -541,7 +531,7 @@ struct AppearanceSettings: View {
                         .tint(model.palette.accent)
                         .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Güç tasarrufu üst çubuktaki yaprak düğmesinden açılır. Açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar.")
+                settingsFooter("Güç tasarrufu Sen ekranındaki satırdan açılır. Açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar.")
             }
             .padding(.vertical, 12)
         }
@@ -692,7 +682,11 @@ struct ChatBackdrop: View {
 
     var body: some View {
         ZStack {
-            KozBackdrop()
+            if model.settings.theme.isLight {
+                Kagit.paper
+            } else {
+                KozBackdrop()
+            }
             if kind == "aurora" {
                 KODEAurora()
             } else if kind == "pattern" {
@@ -734,83 +728,137 @@ struct NowPlayingSettings: View {
     @State private var link = ""
 
     var body: some View {
-        Form {
-            Toggle(model.t("nowplaying.hide"), isOn: Binding(
-                get: { model.settings.hideNowPlaying },
-                set: { value in model.updateSettings { $0.hideNowPlaying = value } }
-            ))
-            Picker(model.t("nowplaying.source"), selection: Binding(
-                get: { model.settings.nowPlayingSource },
-                set: { value in
-                    model.updateSettings { $0.nowPlayingSource = value }
-                    Task { await model.nowPlayingManager.refresh() }
-                }
-            )) {
-                Text(model.t("nowplaying.off")).tag("off")
-                Text(model.t("nowplaying.apple")).tag("appleMusic")
-                if KodeSpotifyConfig.isConfigured {
-                    Text("Spotify").tag("spotify")
-                }
-                Text(model.t("nowplaying.manual")).tag("manual")
-            }
-            if KodeSpotifyConfig.isConfigured {
-                if SpotifyAuth.shared.isLinked {
-                    Toggle("Arkadaşlar Spotify durumunu yenilesin", isOn: Binding(
-                        get: { model.settings.spotifyFriendRefresh },
-                        set: { value in
-                            model.updateSettings { $0.spotifyFriendRefresh = value }
-                            model.broadcastProfile(force: true)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Müzik")
+                    .font(.system(size: 28, weight: .heavy))
+                    .foregroundStyle(Kagit.ink)
+                paperCard {
+                    Toggle(model.t("nowplaying.hide"), isOn: Binding(
+                        get: { model.settings.hideNowPlaying },
+                        set: { value in model.updateSettings { $0.hideNowPlaying = value } }
                     ))
-                    Button("Bağlantıyı kes") {
-                        SpotifyAuth.shared.disconnect()
-                        model.updateSettings { $0.nowPlayingSource = "off" }
-                        model.applyLocalNowPlaying(nil)
+                    .tint(Kagit.pine)
+                    .foregroundStyle(Kagit.ink)
+                }
+                paperCard {
+                    Text(model.t("nowplaying.source"))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Kagit.muted)
+                    Picker(model.t("nowplaying.source"), selection: Binding(
+                        get: { model.settings.nowPlayingSource },
+                        set: { value in
+                            model.updateSettings { $0.nowPlayingSource = value }
+                            Task { await model.nowPlayingManager.refresh() }
+                        }
+                    )) {
+                        Text(model.t("nowplaying.off")).tag("off")
+                        Text(model.t("nowplaying.apple")).tag("appleMusic")
+                        if KodeSpotifyConfig.isConfigured {
+                            Text("Spotify").tag("spotify")
+                        }
+                        Text(model.t("nowplaying.manual")).tag("manual")
                     }
-                } else {
-                    Button("Spotify'ı bağla") {
-                        Task {
-                            do {
-                                try await SpotifyAuth.shared.connect()
-                                model.updateSettings { $0.nowPlayingSource = "spotify" }
-                                await model.nowPlayingManager.refresh()
-                            } catch {
-                                model.toast = "Spotify bağlanamadı"
+                    .pickerStyle(.menu)
+                    .tint(Kagit.ink)
+                }
+                if KodeSpotifyConfig.isConfigured {
+                    paperCard {
+                        if SpotifyAuth.shared.isLinked {
+                            Toggle("Arkadaşlar Spotify durumunu yenilesin", isOn: Binding(
+                                get: { model.settings.spotifyFriendRefresh },
+                                set: { value in
+                                    model.updateSettings { $0.spotifyFriendRefresh = value }
+                                    model.broadcastProfile(force: true)
+                                }
+                            ))
+                            .tint(Kagit.pine)
+                            Button("Bağlantıyı kes") {
+                                SpotifyAuth.shared.disconnect()
+                                model.updateSettings { $0.nowPlayingSource = "off" }
+                                model.applyLocalNowPlaying(nil)
                             }
+                            .foregroundStyle(Kagit.clay)
+                        } else {
+                            Button("Spotify'ı bağla") {
+                                Task {
+                                    do {
+                                        try await SpotifyAuth.shared.connect()
+                                        model.updateSettings { $0.nowPlayingSource = "spotify" }
+                                        await model.nowPlayingManager.refresh()
+                                    } catch {
+                                        model.toast = "Spotify bağlanamadı"
+                                    }
+                                }
+                            }
+                            .foregroundStyle(Kagit.ink)
+                        }
+                    }
+                }
+                paperCard {
+                    Text(model.t("nowplaying.manual"))
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Kagit.muted)
+                    paperField(model.t("nowplaying.manual.title"), text: $title)
+                    paperField(model.t("nowplaying.manual.artist"), text: $artist)
+                    paperField(model.t("nowplaying.manual.url"), text: $link)
+                    Button(model.t("nowplaying.manual.share")) {
+                        model.updateSettings { $0.nowPlayingSource = "manual" }
+                        model.nowPlayingManager.shareManual(title: title, artist: artist, url: link)
+                    }
+                    .font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(Kagit.sheet)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Kagit.ink))
+                    Button(model.t("nowplaying.link.share")) {
+                        Task { await model.nowPlayingManager.shareLink(link) }
+                    }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Kagit.clay)
+                }
+                if let track = model.profile.nowPlaying {
+                    paperCard {
+                        if SpotifyBrand.isSpotify(track) {
+                            SpotifyNowPlayingCard(track: track)
+                        } else {
+                            Text(track.line)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
                         }
                     }
                 }
             }
-            Section(model.t("nowplaying.manual")) {
-                TextField(model.t("nowplaying.manual.title"), text: $title)
-                TextField(model.t("nowplaying.manual.artist"), text: $artist)
-                TextField(model.t("nowplaying.manual.url"), text: $link)
-                Button(model.t("nowplaying.manual.share")) {
-                    model.updateSettings { $0.nowPlayingSource = "manual" }
-                    model.nowPlayingManager.shareManual(title: title, artist: artist, url: link)
-                }
-                Button(model.t("nowplaying.link.share")) {
-                    Task { await model.nowPlayingManager.shareLink(link) }
-                }
-            }
-            if let track = model.profile.nowPlaying {
-                if SpotifyBrand.isSpotify(track) {
-                    SpotifyNowPlayingCard(track: track)
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                } else {
-                    Text(track.line)
-                }
-            }
+            .padding(16)
         }
-        .scrollContentBackground(.hidden)
-        .background(KozBackdrop())
+        .background(Kagit.paper.ignoresSafeArea())
         .navigationTitle("Müzik")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 KCloseButton { model.showNowPlaying = false }
             }
         }
+    }
+
+    private func paperCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Kagit.sheet))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+    }
+
+    private func paperField(_ placeholder: String, text: Binding<String>) -> some View {
+        TextField(placeholder, text: text)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(Kagit.ink)
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.paper))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Kagit.line, lineWidth: 1))
     }
 }
 

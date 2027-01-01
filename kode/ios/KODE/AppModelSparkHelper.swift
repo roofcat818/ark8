@@ -178,7 +178,7 @@ extension AppModel {
             return
         }
         if hangoutAlanID == alan.id && hangoutRoomID == room.id {
-            restoreAlanMasaOrta()
+            expandAlanMasa(alan: alan)
             return
         }
         if masaRoom(for: alan)?.id == room.id {
@@ -186,7 +186,7 @@ extension AppModel {
             return
         }
         startAlanRoomCall(alan: alan, room: room)
-        alanMasaPresentation = .orta
+        alanMasaPresentation = .buyuk
         previewAlanMasaID = nil
         selectedTab = 3
         pendingOpenAlanID = alan.id

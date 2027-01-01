@@ -228,6 +228,20 @@ struct KodeAlan: Identifiable, Codable, Equatable {
     }
 }
 
+/// Kept so saved vault state and old World rows still decode after the story viewer was removed.
+struct WorldStory: Identifiable, Equatable {
+    var id: String
+    var authorID: String
+    var authorName: String
+    var caption: String
+    var imageJPEG: Data?
+    var createdAt: Date
+    var expiresAt: Date
+    var sparkCount: Int = 0
+    var sparkedByMe: Bool = false
+    var isOwn: Bool? = nil
+}
+
 struct KodeFeedItem: Identifiable, Codable, Equatable {
     var id: String
     var authorID: String

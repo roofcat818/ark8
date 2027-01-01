@@ -182,7 +182,7 @@ struct AlanRoomChatScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .background(Koz.ink)
+                .background(Kagit.paper)
                 messageList(alan: alan)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
@@ -242,7 +242,7 @@ struct AlanRoomChatScreen: View {
                     }
                     composer(room: room, alan: alan)
                 }
-                .background(Koz.ink)
+                .background(Kagit.paper)
                 .layoutPriority(1)
                 .kozChrome(.bottom)
                 .chatPickerKeyboardSwap(
@@ -255,7 +255,7 @@ struct AlanRoomChatScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipped()
             .background {
-                if embedded { Color.clear } else { KozBackdrop() }
+                if embedded { Color.clear } else { Kagit.paper }
             }
             .background {
                 GeometryReader { geo in
@@ -368,29 +368,17 @@ struct AlanRoomChatScreen: View {
     private func header(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         HStack(spacing: 10) {
             if !showsMemberToggle {
-                Button { model.pendingOpenRoomID = nil } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.headline)
-                        Text(alan.name)
-                            .font(.body)
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(model.palette.text)
-                    .frame(minHeight: 44)
-                }
-                .accessibilityLabel(alan.name)
+                KagitBackButton(label: alan.name) { model.pendingOpenRoomID = nil }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    KozRoomGlyph(size: 15, active: true)
-                    Text(alanRoomDisplayName(room.name))
-                        .font(.headline)
-                        .foregroundStyle(model.palette.text)
-                }
-                Text("\(alan.name) › \(alanRoomDisplayName(room.name))")
-                    .font(.caption2)
-                    .foregroundStyle(model.palette.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(room.name.hasPrefix("#") ? alanRoomDisplayName(room.name) : "# \(alanRoomDisplayName(room.name))")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                    .lineLimit(1)
+                Text("\(alan.name) · \(alan.members.count) üye")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+                    .lineLimit(1)
             }
             Spacer()
             if showsMemberToggle {
@@ -398,19 +386,21 @@ struct AlanRoomChatScreen: View {
                     showMembers?.wrappedValue.toggle()
                 } label: {
                     Image(systemName: "person.2")
-                        .foregroundStyle(model.palette.text)
+                        .foregroundStyle(Kagit.ink)
+                        .frame(width: 34, height: 34)
                 }
                 .accessibilityLabel("Üye listesi")
             }
             Button { showInfo = true } label: {
                 Image(systemName: "info.circle")
-                    .foregroundStyle(model.palette.text)
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
             }
             .accessibilityLabel("Oda bilgisi")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .kozChrome(.top)
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .background(Kagit.paper)
         .contentShape(Rectangle())
         .zIndex(2)
     }
@@ -420,12 +410,9 @@ struct AlanRoomChatScreen: View {
         return Group {
             if let first = pinned.first {
                 HStack(spacing: 8) {
-                    Image(systemName: "pin.fill")
-                        .font(.caption)
-                        .foregroundStyle(model.palette.accent)
-                    KODEEmojiText(first.text, size: 12, relativeTo: .caption)
-                        .font(.caption)
-                        .foregroundStyle(model.palette.text)
+                    Text("Sabit · \(first.text)")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
                         .lineLimit(1)
                     Spacer()
                     if pinned.count > 1 {
@@ -436,8 +423,8 @@ struct AlanRoomChatScreen: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Koz.fold(14, sharp: 5).fill(Koz.ember.opacity(0.10)))
-                .overlay(Koz.fold(14, sharp: 5).stroke(Koz.ember.opacity(0.28), lineWidth: 1))
+                .frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.well))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
             }
@@ -482,34 +469,12 @@ struct AlanRoomChatScreen: View {
                     ChatBottomAnchor()
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.top, 12)
                 // Last lines must clear the jump button. The Masa dock sits below this list.
                 .padding(.bottom, 72)
             }
-            .background(Koz.ink)
-            .overlay {
-                if thread.isEmpty {
-                    let duyuru = room?.name.localizedCaseInsensitiveContains("duyuru") == true
-                    VStack(spacing: 8) {
-                        Image(systemName: duyuru ? "megaphone" : "text.bubble")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(Koz.ember)
-                            .frame(width: 56, height: 56)
-                            .background(Koz.ember.opacity(0.12))
-                            .clipShape(Circle())
-                        Text(duyuru ? "Henüz duyuru yok" : "Bu odada henüz mesaj yok")
-                            .font(KODEType.headline)
-                            .foregroundStyle(Koz.paper)
-                        Text(duyuru ? "Yöneticiler duyuruları bu odaya yazar." : "İlk mesajı yazarak sohbeti başlat.")
-                            .font(KODEType.caption)
-                            .foregroundStyle(Koz.muted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.horizontal, 24)
-                    .allowsHitTesting(false)
-                }
-            }
+            .background(Kagit.paper)
             .clipped()
             .layoutPriority(0)
             .kozChatKeyboardDismiss()
@@ -535,23 +500,23 @@ struct AlanRoomChatScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Alan kuralları")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(Koz.paper)
+                    .foregroundStyle(Kagit.ink)
                 Text(state?.rulesText ?? "")
                     .font(.caption)
-                    .foregroundStyle(Koz.muted)
+                    .foregroundStyle(Kagit.muted)
                 Button("Kuralları kabul ediyorum") { model.acceptAlanRules(alan) }
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Koz.ember)
+                    .foregroundStyle(Kagit.clay)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Koz.surface)
+            .background(Kagit.sheet)
         }
         if room.id == (alan.chatRooms.first ?? alan.rooms.first)?.id, state?.giveawayOpen == true {
             HStack {
                 Text(state?.giveawayPrize.isEmpty == false ? "Çekiliş: \(state?.giveawayPrize ?? "")" : "Çekiliş açık")
                     .font(.caption)
-                    .foregroundStyle(Koz.paper)
+                    .foregroundStyle(Kagit.ink)
                 Spacer()
                 Button("Katıl") { model.joinAlanGiveaway(alan) }
                     .font(.caption.weight(.semibold))
@@ -560,7 +525,7 @@ struct AlanRoomChatScreen: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .background(Koz.surface)
+            .background(Kagit.sheet)
         }
     }
 
@@ -597,26 +562,31 @@ struct AlanRoomChatScreen: View {
         } else {
         let sender = message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye")
         let member = alan.members.first(where: { $0.id == (meta?.senderID ?? (message.outgoing ? model.kodeID : "")) })
-        let admin = member?.role == .admin
-        HStack(alignment: .top, spacing: 10) {
+        let faceSide = SparkFrameMetrics.canvasSide(avatar: 28)
+        HStack(alignment: .top, spacing: 8) {
             if collapsed {
-                Color.clear.frame(width: 36, height: 1)
+                Color.clear.frame(width: faceSide, height: 1)
             } else {
-                KozAvatarLink(personID: message.outgoing ? model.kodeID : senderID(message), name: sender) {
-                    KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 36)
+                let personID = message.outgoing ? model.kodeID : senderID(message)
+                let contact = model.contacts.first(where: { $0.id == personID })
+                let character = message.outgoing
+                    ? model.activeSparkCharacter
+                    : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
+                KozAvatarLink(personID: personID, name: sender) {
+                    KagitPersonFace(personID: personID, name: sender, character: character, avatarSize: 28)
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 if !collapsed {
                     HStack(spacing: 6) {
                         Text(sender)
-                            .font(KozFont.body(12.5, weight: .bold, relativeTo: .caption))
-                            .foregroundStyle(admin ? Koz.apricot : Koz.paper)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Kagit.ink)
                             .lineLimit(1)
                         AlanRoleBadge(role: member?.role ?? .member)
                         Text(Self.time(message.createdAt))
-                            .font(KozFont.mono(10))
-                            .foregroundStyle(Koz.dim)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Kagit.muted)
                         if message.outgoing, message.status != .failed {
                             KODEStatusGlyph(
                                 kind: (message.status == .read && !model.settings.readReceipts) ? .delivered : message.status.kodeGlyph,
@@ -655,7 +625,7 @@ struct AlanRoomChatScreen: View {
             }
             Spacer(minLength: 12)
         }
-        .padding(.vertical, collapsed ? 2 : 8)
+        .padding(.vertical, collapsed ? 2 : 6)
         .onTapGesture(count: 2) {
             model.reactThread(message, emoji: "❤️")
             KODEHaptics.soft()
@@ -720,10 +690,10 @@ struct AlanRoomChatScreen: View {
             KODEJumboEmoji(text: message.text, size: ChatPickerMetrics.jumbo, id: message.id)
                 .fixedSize()
         } else if ChatRenderRules.showsAsPlainText(kind: message.kind.rawValue, text: message.text) {
-            KODEEmojiText(message.text, size: CGFloat(model.settings.fontSize))
-                .font(KozFont.body(CGFloat(model.settings.fontSize)))
-                .foregroundStyle(message.outgoing ? Koz.bubbleMineText : Koz.paper)
-                .modifier(KozBubble(outgoing: message.outgoing, compact: true))
+            KODEEmojiText(message.text, size: 14)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Kagit.ink)
+                .lineSpacing(2)
         } else {
             Text("Medya")
                 .font(.caption)
@@ -767,28 +737,23 @@ struct AlanRoomChatScreen: View {
                     onClose: { self.replyTo = nil }
                 )
             }
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button { showAttach = true } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Kagit.ink)
                         .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.well))
                 }
-                .accessibilityLabel("Ekle")
-                Button { showDrawer.toggle(); showStickerDrawer = false; showGIF = false } label: {
-                    Image(systemName: "face.smiling")
-                        .frame(width: 36, height: 40)
-                        .contentShape(Rectangle())
+                .accessibilityLabel("Medya ekle")
+                KagitComposerIcon(systemName: "face.smiling", label: "Emoji", active: showDrawer) {
+                    showDrawer.toggle(); showStickerDrawer = false; showGIF = false
                 }
-                .accessibilityLabel("Emoji")
-                Button { showStickerDrawer.toggle(); showDrawer = false; showGIF = false } label: {
-                    Image(systemName: "seal")
-                        .foregroundStyle(showStickerDrawer ? Koz.apricot : Koz.muted)
-                        .frame(width: 36, height: 40)
-                        .contentShape(Rectangle())
+                KagitComposerIcon(systemName: "seal", label: "Çıkartma", active: showStickerDrawer) {
+                    showStickerDrawer.toggle(); showDrawer = false; showGIF = false
                 }
-                .accessibilityLabel("Çıkartma")
                 IsolatedChatTextField(
-                    placeholder: "\(alanRoomDisplayName(room.name)) odasına yaz…",
+                    placeholder: "\(room.name.hasPrefix("#") ? alanRoomDisplayName(room.name) : "# \(alanRoomDisplayName(room.name))") içine yaz",
                     seed: model.chatDrafts[threadID] ?? "",
                     bridge: draftBridge,
                     focused: $composerFocused,
@@ -804,14 +769,9 @@ struct AlanRoomChatScreen: View {
                     }
                 )
                 .font(KozFont.body(14.5))
-                Button { showGIF.toggle(); showDrawer = false; showStickerDrawer = false } label: {
-                    Text("GIF")
-                        .font(KODEType.micro.weight(.bold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .overlay(Capsule().stroke(model.palette.hairline))
+                KagitComposerIcon(text: "GIF", label: "GIF", active: showGIF) {
+                    showGIF.toggle(); showDrawer = false; showStickerDrawer = false
                 }
-                AlanLightningComposerButton(alan: alan, room: room)
                 if telsizSession.phase == .idle {
                     TelsizInlineButton(session: telsizSession)
                 }
@@ -835,15 +795,21 @@ struct AlanRoomChatScreen: View {
                         scroll.pendingNew = 0
                     }
                 } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(model.palette.accent)
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(Kagit.sheet)
+                        .frame(width: 32, height: 32)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.ink))
+                        .opacity(composerEmpty ? 0.45 : 1)
                 }
                 .disabled(composerEmpty)
+                .accessibilityLabel("Gönder")
             }
-            .foregroundStyle(model.palette.text)
+            .foregroundStyle(Kagit.ink)
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .kozCard(radius: 20, folded: true, stroke: Koz.lineStrong)
+            .frame(minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Kagit.sheet))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Kagit.line, lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { composerFocused = true }
             .padding(.horizontal, 12)
@@ -873,30 +839,6 @@ struct AlanRoomChatScreen: View {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
-    }
-}
-
-private struct AlanLightningComposerButton: View {
-    @EnvironmentObject var model: AppModel
-    let alan: KodeAlan
-    let room: KodeAlanRoom
-
-    var body: some View {
-        let seated = model.isSeatedAtMasa(alanID: alan.id)
-        let targets = model.alanLightningTargets(alan)
-        let empty = targets.isEmpty
-        if seated {
-            Button {
-                model.sendAlanTableLightning(alan: alan, room: room)
-            } label: {
-                Image(systemName: "bolt.fill")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(empty ? Koz.dim : Koz.spark)
-                    .frame(width: 32, height: 32)
-            }
-            .disabled(empty)
-            .accessibilityLabel(empty ? "Masada kimse yok" : "Lightning")
-        }
     }
 }
 
@@ -997,6 +939,8 @@ struct AlanSettingsView: View {
     @State private var inviteCardStyleRaw: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var coverPickerItem: PhotosPickerItem?
+    @State private var showIconPicker = false
+    @State private var showCoverPicker = false
     @State private var roomName = ""
     @State private var roomKind = "text"
     @State private var showAddRoom = false
@@ -1011,15 +955,23 @@ struct AlanSettingsView: View {
     @State private var showAlanKodi = false
     @State private var showCoverEditor = false
     @State private var localPhotoEditorOpen = false
+    @State private var membersExpanded = false
     var embedded = false
+    var onClose: (() -> Void)? = nil
     @Binding var photoEditorOpen: Bool
     private let usesExternalPhotoEditor: Bool
 
-    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool>? = nil) {
+    init(alanID: String, embedded: Bool = false, photoEditorOpen: Binding<Bool>? = nil, onClose: (() -> Void)? = nil) {
         self.alanID = alanID
         self.embedded = embedded
+        self.onClose = onClose
         self.usesExternalPhotoEditor = photoEditorOpen != nil
         _photoEditorOpen = photoEditorOpen ?? .constant(false)
+    }
+
+    private func closeSettings() {
+        if isAdmin, !profileSaved { saveProfile() }
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var photoEditorPresented: Binding<Bool> {
@@ -1065,23 +1017,28 @@ struct AlanSettingsView: View {
                         identityPreview(alan)
                         genelCard(alan)
                     }
-                    if !embedded {
-                        Text("Görünüm")
-                            .font(.headline)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 8)
-                    }
                     identityEditor(alan)
                     if !embedded { roomsCard(alan) }
+                    if !embedded { membersCard(alan) }
                     DisclosureGroup("Bildirimler") { notifyCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
+                        .padding(.top, 8)
                     DisclosureGroup("Alan Kodi") { alanKodiCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
                     DisclosureGroup("Alan işlemleri") { dangerCard(alan) }
-                        .padding(.horizontal, 16)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                        .padding(.horizontal, KagitSpace.gutter)
                         .padding(.bottom, 12)
                 }
-                .padding(.vertical, embedded ? 0 : 12)
+                .padding(.top, embedded ? 0 : 3)
+                .padding(.bottom, embedded ? 0 : 8)
+                .padding(.bottom, embedded ? 0 : KODEChromeMetrics.tabBarClearance)
+                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 KODEEmptyState(icon: "square.grid.2x2", title: "Alan bulunamadı", detail: "Bu alan artık bu cihazda yok.")
             }
@@ -1096,32 +1053,44 @@ struct AlanSettingsView: View {
         settingsDraftWatch(settingsChrome)
     }
 
+    private var settingsHeader: some View {
+        HStack(spacing: 10) {
+            Button(action: closeSettings) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Kagit.ink)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Kagit.sheet))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Geri")
+            Text("Alan ayarları")
+                .font(.system(size: 26, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+    }
+
     private var settingsChrome: some View {
+        VStack(spacing: 0) {
+            if !embedded { settingsHeader }
             settingsScroll
+        }
             .background {
-                if embedded { Color.clear } else { KozBackdrop() }
+                if embedded { Color.clear } else { Kagit.paper.ignoresSafeArea() }
             }
-            .navigationTitle(embedded ? "" : "Alan ayarları")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Koz.surface, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbar {
-                if !embedded {
-                    ToolbarItem(placement: .topBarTrailing) { KCloseButton() }
-                }
-                if isAdmin {
-                    ToolbarItem(placement: .confirmationAction) {
-                        KODESaveButton(saved: profileSaved) {
-                            saveProfile()
-                        }
-                    }
-                }
-            }
+            .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
             .onAppear {
                 load()
                 model.syncAlanKodi()
             }
             .onDisappear { if embedded, isAdmin, !profileSaved { saveProfile() } }
+            .photosPicker(isPresented: $showIconPicker, selection: $pickerItem, matching: .images)
+            .photosPicker(isPresented: $showCoverPicker, selection: $coverPickerItem, matching: .images)
             .sheet(isPresented: photoEditorPresented) {
                 alanPhotoEditor
             }
@@ -1208,8 +1177,8 @@ struct AlanSettingsView: View {
                 selectedMember: $selectedMember,
                 alan: alan,
                 onKick: { member in model.kickAlanMember(member.id, alan: memberAlan(member)) },
-                onLeave: { if let alan { model.leaveAlan(alan) }; dismiss() },
-                onDelete: { if let alan { model.destroyAlan(alan) }; dismiss() }
+                onLeave: { if let alan { model.leaveAlan(alan) }; closeSettings() },
+                onDelete: { if let alan { model.destroyAlan(alan) }; closeSettings() }
             ))
     }
 
@@ -1287,66 +1256,142 @@ extension AlanSettingsView {
         )
     }
 
+    /// ui-23: kapak ve Alan fotoğrafı üstte büyük durur. Dokununca değişir.
     private func identityPreview(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
-        return VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                AlanCoverFill(image: pendingCoverPreview(alan).flatMap { UIImage(data: $0) })
-                LinearGradient(colors: [.clear, Koz.surface.opacity(0.7), Koz.ink], startPoint: .center, endPoint: .bottom)
-            }
-            AlanFramedAvatar(alan: preview, size: 84)
-                .offset(y: -28)
-                .padding(.bottom, -20)
-            VStack(spacing: 4) {
-                Text(nameDraft.isEmpty ? alan.name : nameDraft)
-                    .font(KozFont.display(22))
-                    .foregroundStyle(Koz.paper)
-                Text(detailDraft.isEmpty ? "Açıklama yok" : detailDraft)
-                    .font(KozFont.body(13, relativeTo: .caption))
-                    .foregroundStyle(Koz.muted)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            if isAdmin {
-                HStack(spacing: 8) {
-                    Button { photoEditorPresented.wrappedValue = true } label: {
-                        Label("Profil fotoğrafı", systemImage: "person.crop.circle")
-                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
-                    Button { showCoverEditor = true } label: {
-                        Label("Kapak", systemImage: "photo")
-                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                            .frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .primary))
+        let coverImage = pendingCoverPreview(alan).flatMap { UIImage(data: $0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .bottomLeading) {
+                Button {
+                    if isAdmin { showCoverPicker = true }
+                } label: {
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 196)
+                        .overlay {
+                            if let coverImage {
+                                Image(uiImage: coverImage)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            }
+                        }
+                        .overlay {
+                            LinearGradient(
+                                colors: [.clear, Kagit.ink.opacity(0.62)],
+                                startPoint: .center,
+                                endPoint: .bottom
+                            )
+                        }
+                        .clipped()
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("alan.settings.cover")
+                .accessibilityLabel(isAdmin ? "Alan kapağı, değiştirmek için dokun" : "Alan kapağı")
+                HStack(alignment: .bottom, spacing: 12) {
+                    Button {
+                        if isAdmin { showIconPicker = true }
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Kagit.sheet)
+                            if let data = preview.iconJPEG, let image = UIImage(data: data) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Text(String(preview.name.prefix(1)).uppercased())
+                                    .font(.system(size: 32, weight: .heavy))
+                                    .foregroundStyle(Kagit.pine)
+                            }
+                        }
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Kagit.paper, lineWidth: 3))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isAdmin)
+                    .accessibilityIdentifier("alan.settings.photo")
+                    .accessibilityLabel(isAdmin ? "Alan fotoğrafı, değiştirmek için dokun" : "Alan fotoğrafı")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(nameDraft.isEmpty ? alan.name : nameDraft)
+                            .font(.system(size: 22, weight: .heavy))
+                            .foregroundStyle(Kagit.sheet)
+                        Text("\(alan.members.count) üye · davet açık")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color(hex: "F0E2D4"))
+                    }
+                    .padding(.bottom, 8)
+                    Spacer()
+                }
+                .padding(14)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 196)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            if isAdmin {
+                Text("Kapağa veya fotoğrafa dokun, değişir.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+                    .padding(.horizontal, 2)
             }
         }
-        .background(Koz.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Koz.line, lineWidth: 1))
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
     }
 
     private func genelCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Genel") {
-            VStack(alignment: .leading, spacing: 10) {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Ad")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
                 TextField("Ad", text: $nameDraft)
-                    .disabled(!isAdmin)
-                KODEHairline()
-                TextField("Açıklama", text: $detailDraft, axis: .vertical)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
                     .disabled(!isAdmin)
             }
-            .padding(14)
-            .foregroundStyle(model.palette.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Kagit.sheet)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            HStack {
+                Text("Davet kodu")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
+                Text("açık")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Kagit.sheet)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture {
+                UIPasteboard.general.string = alan.inviteCode
+                model.toast = "Kopyalandı"
+            }
+
+            if isAdmin || !detailDraft.isEmpty {
+                TextField("Açıklama", text: $detailDraft, axis: .vertical)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Kagit.ink)
+                    .disabled(!isAdmin)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 13)
+                    .background(Kagit.sheet)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
         }
+        .padding(.horizontal, KagitSpace.gutter)
+        .padding(.bottom, 8)
     }
 
     private var ownsMistik: Bool {
@@ -1396,6 +1441,26 @@ extension AlanSettingsView {
             coverEdit: coverEdit
         )
         coverEdit = .unchanged
+        profileSaved = !othersDirty
+    }
+
+    private func persistIconChange() {
+        guard let alan else { return }
+        if embedded {
+            saveProfile()
+            return
+        }
+        let othersDirty = nameDraft != alan.name
+            || detailDraft != alan.detail
+            || coverJPEG != alan.coverJPEG
+            || coverEdit != .unchanged
+        model.updateAlanProfile(
+            alanID: alanID,
+            name: alan.name,
+            detail: alan.detail,
+            iconJPEG: iconJPEG,
+            coverEdit: .unchanged
+        )
         profileSaved = !othersDirty
     }
 
@@ -1484,63 +1549,128 @@ extension AlanSettingsView {
     }
 
     private func roomsCard(_ alan: KodeAlan) -> some View {
-        KODEGroupedCard(title: "Odalar") {
-            VStack(spacing: 0) {
-                ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
-                    HStack(spacing: 10) {
-                        Image(systemName: room.isVoice ? "speaker.wave.2.fill" : "door.left.hand.open")
-                            .foregroundStyle(model.palette.accent)
-                            .frame(width: 22)
-                        Text(alanRoomDisplayName(room.name)).foregroundStyle(model.palette.text)
-                        Spacer()
-                        if canModerate {
-                            Button {
-                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .frame(width: 32, height: 32)
-                            }
-                            .disabled(index == 0)
-                            .opacity(index == 0 ? 0.35 : 1)
-                            .accessibilityLabel("Yukarı taşı")
-                            Button {
-                                model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .frame(width: 32, height: 32)
-                            }
-                            .disabled(index == alan.rooms.count - 1)
-                            .opacity(index == alan.rooms.count - 1 ? 0.35 : 1)
-                            .accessibilityLabel("Aşağı taşı")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ODALAR")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.96)
+                .foregroundStyle(Kagit.muted)
+                .padding(.horizontal, 2)
+                .padding(.top, 8)
+            ForEach(Array(alan.rooms.enumerated()), id: \.element.id) { index, room in
+                HStack(spacing: 10) {
+                    Text(room.isVoice ? room.name : "# \(room.name)")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                    Spacer()
+                    Text(room.isVoice ? "ses" : "metin")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
+                    if canModerate {
+                        Button {
+                            model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: -1)
+                        } label: {
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Kagit.muted)
+                                .frame(width: 28, height: 28)
                         }
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: KODESpace.listMinRow)
-                    .contextMenu {
-                        if isAdmin {
-                            Button("Yeniden adlandır") {
-                                renameDraft = room.name
-                                renameRoom = room
-                            }
-                            Button("Sil", role: .destructive) { deleteRoom = room }
+                        .disabled(index == 0)
+                        .opacity(index == 0 ? 0.35 : 1)
+                        .accessibilityLabel("Yukarı taşı")
+                        Button {
+                            model.shiftAlanRoom(alanID: alanID, roomID: room.id, delta: 1)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(Kagit.muted)
+                                .frame(width: 28, height: 28)
                         }
+                        .disabled(index == alan.rooms.count - 1)
+                        .opacity(index == alan.rooms.count - 1 ? 0.35 : 1)
+                        .accessibilityLabel("Aşağı taşı")
                     }
-                    KODEHairline()
                 }
-                if canModerate, alan.rooms.count < KodeLimits.roomsPerAlanMax {
-                    HStack {
-                        Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
-                        Spacer()
-                        Button("Ses odası ekle") { roomKind = "voice"; showAddRoom = true }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .background(Kagit.sheet)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contextMenu {
+                    if isAdmin {
+                        Button("Yeniden adlandır") {
+                            renameDraft = room.name
+                            renameRoom = room
+                        }
+                        Button("Sil", role: .destructive) { deleteRoom = room }
                     }
-                    .font(KODEType.caption.weight(.semibold))
-                    .foregroundStyle(model.palette.accent)
-                    .padding(14)
+                }
+            }
+            if canModerate, alan.rooms.count < KodeLimits.roomsPerAlanMax {
+                HStack {
+                    Button("Metin odası ekle") { roomKind = "text"; showAddRoom = true }
+                    Spacer()
+                    Button("Ses odası ekle") { roomKind = "voice"; showAddRoom = true }
+                }
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Kagit.pine)
+                .padding(.horizontal, 4)
+                .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, KagitSpace.gutter)
+    }
+
+    private func membersCard(_ alan: KodeAlan) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("ÜYELER")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.96)
+                .foregroundStyle(Kagit.muted)
+                .padding(.horizontal, 2)
+                .padding(.top, 8)
+            Button { membersExpanded.toggle() } label: {
+                HStack {
+                    Text("\(alan.members.count) üye")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Kagit.ink)
+                    Spacer()
+                    Text("yönet")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Kagit.muted)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .background(Kagit.sheet)
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("alan.settings.members")
+            .accessibilityLabel("\(alan.members.count) üye, yönet")
+            if membersExpanded {
+                ForEach(alan.members) { member in
+                    Button { selectedMember = member } label: {
+                        HStack {
+                            Text(member.displayName)
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
+                            Spacer()
+                            Text(member.role.turkishLabel)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Kagit.muted)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 13)
+                        .background(Kagit.sheet)
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
+        .padding(.horizontal, KagitSpace.gutter)
+        .padding(.bottom, 8)
     }
 
     private func inviteCard(_ alan: KodeAlan) -> some View {
@@ -1687,6 +1817,7 @@ extension AlanSettingsView {
             iconJPEG = jpeg
             // Choosing a photo switches the Alan back from the animated avatar.
             iconStyle = nil
+            persistIconChange()
         }
     }
 
@@ -1696,12 +1827,12 @@ extension AlanSettingsView {
     }
 }
 
-private struct AlanCoverCropItem: Identifiable {
+struct AlanCoverCropItem: Identifiable {
     let id = UUID()
     let data: Data
 }
 
-private struct AlanCoverCropSheet: View {
+struct AlanCoverCropSheet: View {
     let source: Data
     var onCrop: (Data) -> Void
     var onCancel: () -> Void

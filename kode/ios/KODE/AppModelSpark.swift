@@ -44,6 +44,28 @@ extension AppModel {
         return ch
     }
 
+    static let sahneFirstOpenOwnedKey = "kode.sahne.firstOpenOwned"
+
+    /// Sahne sekmesine ilk giriş. Seçilen yüz köşeyi kurar; mağaza satın alması değildir.
+    func openSahneCorner(_ character: SparkCharacterID) {
+        let item = character.storeItemID
+        if !ownedSparkItems.contains(item) {
+            ownedSparkItems.insert(item)
+            var kept = Set(UserDefaults.standard.stringArray(forKey: Self.sahneFirstOpenOwnedKey) ?? [])
+            kept.insert(item)
+            UserDefaults.standard.set(Array(kept).sorted(), forKey: Self.sahneFirstOpenOwnedKey)
+        }
+        equipSparkAvatar(itemID: item)
+    }
+
+    func restoreSahneFirstOpenOwned() {
+        let kept = SparkStoreCatalog.sanitizedOwnedItems(
+            UserDefaults.standard.stringArray(forKey: Self.sahneFirstOpenOwnedKey) ?? []
+        )
+        guard !kept.isEmpty else { return }
+        ownedSparkItems.formUnion(kept)
+    }
+
     /// Gece avatarı kaldırıldı. Eski seçim profil fotoğrafına döner.
     func retireGeceAvatar() {
         if profile.avatarPreset == .classicTwo {
@@ -91,7 +113,7 @@ extension AppModel {
         selectedTab = 2
         showSettings = false
         showOwnProfileCard = false
-        showSpark = false
+        showSpark = true
     }
 
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {
