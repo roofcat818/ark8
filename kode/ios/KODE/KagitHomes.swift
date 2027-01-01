@@ -230,6 +230,7 @@ struct KagitSohbetHomeView: View {
                 .foregroundStyle(Kagit.ink)
             Spacer()
             HStack(spacing: 8) {
+                headerSegmentAction
                 Button {
                     model.showNowPlaying = true
                 } label: {
@@ -263,6 +264,48 @@ struct KagitSohbetHomeView: View {
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
+    }
+
+    /// Kişiler and Aramalar get one header action. Mesajlar leaves the space empty.
+    @ViewBuilder
+    private var headerSegmentAction: some View {
+        let motion = !model.pausesAmbientMotion
+        Group {
+            switch model.chatsHubSection {
+            case .people:
+                headerIconButton(symbol: "person.badge.plus", label: "Arkadaş ekle") {
+                    showAddFriend = true
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.86)))
+            case .calls:
+                headerIconButton(symbol: "phone.badge.plus", label: "Yeni arama") {
+                    showNewCall = true
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.86)))
+            case .messages:
+                EmptyView()
+            }
+        }
+        .animation(motion ? .easeInOut(duration: 0.18) : nil, value: model.chatsHubSection)
+    }
+
+    private func headerIconButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Kagit.clay)
+                .frame(width: 32, height: 32)
+                .background(Kagit.sheet)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Kagit.clay.opacity(0.55), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var nowPlayingLabel: String {
