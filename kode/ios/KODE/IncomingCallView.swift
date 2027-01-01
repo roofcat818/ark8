@@ -48,7 +48,7 @@ struct IncomingCallView: View {
                     .font(.system(size: 28, weight: .heavy))
                     .foregroundStyle(Kagit.sheet)
                     .padding(.top, 16)
-                Text("\(character.displayName) · arıyor")
+                Text("arıyor")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Kagit.callMuted)
                     .padding(.top, 4)

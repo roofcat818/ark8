@@ -44,28 +44,11 @@ struct SparkStoreSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                GeometryReader { proxy in
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                        if !inHub {
-                            balanceHeader
-                        }
-
-                        if !inHub { modeSwitcher }
-
-                        if activeTab == .store {
-                            storeContent
-                        } else {
-                            studioContent
-                        }
-                    }
-                        .frame(width: max(0, proxy.size.width - 32), alignment: .leading)
-                        .padding(16)
-                        .padding(.bottom, 16)
-                    }
+                if activeTab == .studio {
+                    KagitStudioScreen()
+                } else {
+                    KagitStoreScreen()
                 }
-                .modifier(WorldHubHeaderInset(enabled: inHub, accessory: modeSwitcher.padding(.horizontal, KozLayout.gutter)))
-                .background(KozBackdrop())
 
                 if let ch = celebratingCharacter {
                     SparkUnlockCelebrationOverlay(
@@ -80,8 +63,7 @@ struct SparkStoreSheet: View {
                     .zIndex(50)
                 }
             }
-            .navigationTitle("Spark")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .modifier(EmbeddedTabRootChrome(embedded: inHub))
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

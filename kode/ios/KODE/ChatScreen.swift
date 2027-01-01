@@ -478,13 +478,6 @@ struct ChatScreen: View {
             onPerson: { showPersonCard = true },
             onCall: { model.startCall(with: contact) }
         )
-        .contextMenu {
-            Button("Sesli arama") { model.startCall(with: contact) }
-            Button("Görüntülü arama") {
-                model.startCall(with: contact)
-                model.toggleCallCamera()
-            }
-        }
         .zIndex(2)
     }
 
@@ -1605,6 +1598,8 @@ struct ContactDetailSheet: View {
     @State private var confirmDelete = false
     @State private var confirmBlock = false
     @State private var confirmReport = false
+    @State private var visitingStage: KagitSahneStage?
+    @State private var yazFromStage: Contact?
 
     private var live: Contact {
         model.contacts.first(where: { $0.id == contact.id }) ?? contact
@@ -1723,6 +1718,18 @@ struct ContactDetailSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .fullScreenCover(item: $visitingStage) { stage in
+            KagitSahneVisitView(stage: stage) {
+                visitingStage = nil
+                yazFromStage = live
+            }
+            .environmentObject(model)
+        }
+        .sheet(item: $yazFromStage) { contact in
+            NavigationStack {
+                ChatScreen(contact: contact, onLeave: { yazFromStage = nil })
+            }
+        }
     }
 
     private var hero: some View {
@@ -1858,9 +1865,15 @@ struct ContactDetailSheet: View {
             .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
             .disabled(live.blocked || live.displayedPresence == .offline)
             Button("Sahne") {
-                model.selectedTab = 2
-                KozNavigation.dismissAllSheets()
-                dismiss()
+                visitingStage = KagitSahneStage(
+                    id: live.id,
+                    personName: live.shownName,
+                    character: live.effectiveSparkCharacter ?? .mistik,
+                    circleName: sharedAlanNames.isEmpty ? "Çember" : sharedAlanNames,
+                    line: slogan,
+                    contactID: live.id,
+                    personID: live.id
+                )
             }
             .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
         }

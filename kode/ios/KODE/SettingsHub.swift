@@ -890,7 +890,7 @@ struct CallRadioSettings: View {
                 KODEGroupedCard(title: "Arama") {
                     Toggle("Hoparlörü varsayılan yap", isOn: bind(\.preferSpeaker)).padding(14)
                     KODEHairline()
-                    Toggle("Görüntülü aramada kamerayı aç", isOn: bind(\.cameraDefaultOn)).padding(14)
+                    EmptyView()
                 }
                 settingsFooter("Arama sohbetin içinden başlar. Geçmiş ayrı sekmede durmaz.")
                 KODEGroupedCard(title: "Ses İzi") {

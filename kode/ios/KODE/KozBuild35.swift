@@ -434,7 +434,7 @@ struct SparkPackDetailSheet: View {
         let covers = SparkProfileCoverStyle.covers(for: character)
         let cover = character.defaultProfileCoverStyle
         ZStack {
-            KozBackdrop()
+            Kagit.paper.ignoresSafeArea()
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -609,11 +609,23 @@ struct SparkPackDetailSheet: View {
         let canAfford = model.sparkCount >= price
         return VStack(spacing: 8) {
             if owned {
-                KozButton(title: "Stüdyoda Özelleştir", icon: "slider.horizontal.3", expand: true, action: onStudio)
+                Text("Sahipsin")
+                    .font(.system(size: 16, weight: .heavy))
+                    .foregroundStyle(Kagit.sheet)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.ink))
             } else {
-                KozButton(title: canAfford ? "\(price) Spark ile Al" : "\(price) Spark Gerekli", icon: "sparkles", expand: true, action: onBuy)
-                    .disabled(busy || !canAfford)
-                    .opacity(canAfford ? 1 : 0.6)
+                Button(action: onBuy) {
+                    Text(canAfford ? "\(price) Spark ile Al" : "\(price) Spark gerekli")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Kagit.sheet)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.clay))
+                }
+                .buttonStyle(.plain)
+                .disabled(busy || !canAfford)
             }
         }
         .padding(.horizontal, 16)
