@@ -33,6 +33,7 @@ struct SparkStoreSheet: View {
     @State private var detailCharacter: SparkCharacterID?
     @State private var showSparkHistory = false
     @State private var studioPreviewAnimated = true
+    @State private var studioMix = false
     private var studioMotion: Bool { !model.pausesAmbientMotion }
 
     private var ownedCharacterCount: Int {
@@ -529,6 +530,11 @@ struct SparkStoreSheet: View {
         let borderCol = borderColor(for: ch)
 
         return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 8) {
+                KozChip(title: "Hazır paket", selected: !studioMix) { studioMix = false }
+                KozChip(title: "Karıştır", selected: studioMix) { studioMix = true }
+                Spacer(minLength: 0)
+            }
             // 1. Active Spark Avatar Selector (all owned Spark avatars)
             VStack(alignment: .leading, spacing: 10) {
                 Text("AKTİF SPARK AVATARIN")
@@ -699,29 +705,7 @@ struct SparkStoreSheet: View {
                         .buttonStyle(KODEPillButtonStyle(role: .primary))
                     }
 
-                    Button {
-                        model.haptics.nudgeBurst()
-                        model.haptics.playNudgeSound()
-                        model.haptics.playThunder(underlay: true)
-                        model.haptics.thunderStrikes()
-                        model.nudgeBurst = NudgeBurstState(
-                            contactID: model.kodeID,
-                            name: model.ownFeedAuthorName(),
-                            trigger: (model.nudgeBurst?.trigger ?? 0) + 1,
-                            spark: true,
-                            mistik: ch == .mistik,
-                            sparkCharacter: ch,
-                            received: false
-                        )
-                        let trigger = model.nudgeBurst?.trigger
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.55) {
-                            if model.nudgeBurst?.trigger == trigger { model.nudgeBurst = nil }
-                        }
-                    } label: {
-                        Label("Lightning", systemImage: "bolt.fill")
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
+                    EmptyView()
                 }
             }
             .padding(14)

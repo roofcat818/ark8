@@ -6,34 +6,71 @@ struct IncomingCallView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let call: CallRecord
+
     var body: some View {
-        KozCallCardShell(call: call, settled: false) {
-            VStack(spacing: 14) {
+        let contact = model.contacts.first(where: { $0.id == call.contactID })
+        let character = contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter } ?? .mistik
+        ZStack {
+            Kagit.paper.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("KODE şifreli arama")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Kagit.muted)
+                    .padding(.top, 28)
+                Text("Gelen arama")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Capsule().fill(Kagit.sheet))
+                    .overlay(Capsule().stroke(Kagit.line, lineWidth: 1))
+                KagitPersonFace(
+                    personID: call.contactID,
+                    name: contact?.shownName ?? call.contactName,
+                    character: character,
+                    avatarSize: 148
+                )
+                .padding(.top, 12)
+                Text(contact?.shownName ?? call.contactName)
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundStyle(Kagit.ink)
+                Text("Arıyor")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Kagit.muted)
+                Spacer()
                 HStack {
-                    KozCallSecurePill()
-                    Spacer()
-                    Text(model.t("call.incoming"))
-                        .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                        .foregroundStyle(Koz.paper)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(Capsule().fill(Koz.ink.opacity(0.65)))
-                }
-                KozCallStage(call: call, ringing: true, speaking: false, height: min(250, UIScreen.main.bounds.height * 0.3))
-                KozCallIdentity(call: call, status: "KODE şifreli arama")
-                KozCallWave(active: true, quiet: reduceMotion || model.pausesAmbientMotion)
-                HStack(spacing: 56) {
-                    KozCallAction(title: "Reddet", icon: "phone.down.fill") {
+                    callButton(title: "Reddet", fill: Kagit.clay, icon: "xmark") {
                         model.declineIncomingCall()
                     }
-                    KozCallAction(title: "Kabul", icon: "phone.fill", fill: Koz.callAccept) {
+                    Spacer()
+                    callButton(title: "Kabul", fill: Kagit.online, icon: "checkmark") {
                         model.answerIncomingCall()
                     }
                 }
-                .padding(.top, 6)
+                .padding(.horizontal, 48)
+                .padding(.bottom, 36)
             }
         }
         .accessibilityIdentifier("call.incoming")
+        .accessibilityElement(children: .contain)
+        .onAppear { _ = reduceMotion }
+    }
+
+    private func callButton(title: String, fill: Color, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Kagit.sheet)
+                    .frame(width: 68, height: 68)
+                    .background(Circle().fill(fill))
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Kagit.ink)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 

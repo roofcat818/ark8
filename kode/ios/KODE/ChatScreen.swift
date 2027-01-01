@@ -1907,8 +1907,8 @@ struct ContactDetailSheet: View {
     }
 
     private var quickActions: some View {
-        HStack(spacing: 16) {
-            quickAction("Sohbet", icon: "bubble.left") {
+        HStack(spacing: 8) {
+            Button("Mesaj") {
                 if standalone {
                     model.showFeedActivity = false
                     model.showWorldViewer = false
@@ -1920,24 +1920,19 @@ struct ContactDetailSheet: View {
                 }
                 dismiss()
             }
-            quickAction("Sesli", icon: "phone", disabled: live.blocked || live.displayedPresence == .offline) {
+            .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 44, radius: 14))
+            Button("Ara") {
                 dismiss()
                 model.startCall(with: live)
             }
-            quickAction("Görüntülü", icon: "video", disabled: live.blocked || live.displayedPresence == .offline) {
+            .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
+            .disabled(live.blocked || live.displayedPresence == .offline)
+            Button("Sahne") {
+                model.selectedTab = 2
+                KozNavigation.dismissAllSheets()
                 dismiss()
-                model.startCall(with: live)
-                model.toggleCallCamera()
             }
-            quickAction(
-                "Lightning",
-                icon: "bolt.fill",
-                disabled: live.blocked,
-                sparkVibration: model.activeSparkCharacter
-            ) {
-                dismiss()
-                model.sendNudge(to: live)
-            }
+            .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))
         }
         .padding(.horizontal, 16)
     }
