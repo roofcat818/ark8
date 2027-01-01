@@ -1605,7 +1605,8 @@ struct KagitSahneHomeView: View {
     @State private var showStore = false
     @State private var studio = false
     @State private var yazContact: Contact?
-    @State private var izNote = false
+    @State private var visiting: KagitSahneStage?
+    @State private var showCember = false
 
     private var sampleOn: Bool {
         let args = ProcessInfo.processInfo.arguments
@@ -1637,10 +1638,19 @@ struct KagitSahneHomeView: View {
                 ChatScreen(contact: contact, onLeave: { yazContact = nil })
             }
         }
-        .alert("İz bırak", isPresented: $izNote) {
-            Button("Tamam", role: .cancel) {}
-        } message: {
-            Text("İz ekranı sonraki aşamada. Bu düğme sunucuya yazmaz.")
+        .fullScreenCover(item: $visiting) { stage in
+            KagitSahneVisitView(stage: stage) {
+                visiting = nil
+                openYaz(stage)
+            }
+            .environmentObject(model)
+        }
+        .fullScreenCover(isPresented: $showCember) {
+            KagitCemberView(stages: stages) { stage in
+                showCember = false
+                visiting = stage
+            }
+            .environmentObject(model)
         }
     }
 
@@ -1652,6 +1662,13 @@ struct KagitSahneHomeView: View {
                     .font(.system(size: 28, weight: .heavy))
                     .foregroundStyle(Kagit.ink)
                 Spacer()
+                Button("Çember") { showCember = true }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(Capsule().fill(Kagit.sheet))
+                    .overlay(Capsule().stroke(Kagit.line, lineWidth: 1))
                 HStack(spacing: 6) {
                     SparkEmblemView(size: 22, animated: !model.pausesAmbientMotion, showHalo: false)
                     Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
@@ -1691,7 +1708,10 @@ struct KagitSahneHomeView: View {
             .padding(.top, 14)
 
             if let stage {
-                stageCard(stage)
+                Button { visiting = stage } label: {
+                    stageCard(stage)
+                }
+                .buttonStyle(.plain)
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
                     .gesture(
@@ -1702,7 +1722,7 @@ struct KagitSahneHomeView: View {
                     )
 
                 HStack(spacing: 8) {
-                    Button("İz bırak") { izNote = true }
+                    Button("İz bırak") { visiting = stage }
                         .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 44, radius: 14))
                     Button("Yaz") { openYaz(stage) }
                         .buttonStyle(KagitButtonStyle(kind: .secondary, height: 44, radius: 14))

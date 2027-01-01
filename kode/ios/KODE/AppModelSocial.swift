@@ -3461,4 +3461,20 @@ extension AppModel {
         }
         return true
     }
+
+    func recordSahneVisit(host: String) async {
+        _ = await relay.recordSahneVisit(host: host)
+    }
+
+    func leaveSahneIz(host: String, pose: String, sentence: String) async -> Bool {
+        await relay.leaveSahneIz(host: host, pose: pose, sentence: sentence)
+    }
+
+    func listSahneIz(host: String) async -> [SahneIzItem] {
+        await relay.listSahneIz(host: host)
+    }
+
+    func sahneCember(hosts: [String]) async -> [(host: String, izCount: Int, visitedAt: Double?)] {
+        await relay.sahneCember(hosts: hosts)
+    }
 }

@@ -24,6 +24,7 @@ import { readScore } from "./score";
 import { purchaseItem, readStore, updateWishlist } from "./sparkstore";
 import { claimQuest, readQuestState, readSparkHistory, recordQuestEvent, recordReferralRegistration } from "./quests";
 import { reportUser } from "./report";
+import { listSahneIz, putSahneIz, readSahneCember, recordSahneVisit } from "./sahne";
 import {
   apnsConfigured,
   isCallID,
@@ -72,6 +73,7 @@ const PUBLIC_GET = new Set([
 const FEED_PATHS = new Set(["/v1/feed/put", "/v1/feed/get", "/v1/score/get", "/v1/store/inventory", "/v1/store/purchase", "/v1/store/history", "/v1/store/wishlist", "/v1/quests/state", "/v1/quests/event", "/v1/quests/claim"]);
 const ALAN_COVER_PATHS = new Set(["/v1/alan/cover/put", "/v1/alan/cover/get", "/v1/alan/cover/drop"]);
 const REPORT_PATHS = new Set(["/v1/report"]);
+const SAHNE_PATHS = new Set(["/v1/sahne/visit", "/v1/sahne/iz", "/v1/sahne/list", "/v1/sahne/cember"]);
 
 const PUSH_PATHS = new Set(["/v1/push/register", "/v1/push/prefs", "/v1/push/notify"]);
 const pushDedup = new MemoryCache<true>(600_000);
@@ -202,11 +204,12 @@ export default {
     const isFeed = request.method === "POST" && FEED_PATHS.has(path);
     const isAlanCover = request.method === "POST" && ALAN_COVER_PATHS.has(path);
     const isReport = request.method === "POST" && REPORT_PATHS.has(path);
+    const isSahne = request.method === "POST" && SAHNE_PATHS.has(path);
     const isHub = HUB_PATHS.has(path) || isWs;
     const isAccount = request.method === "POST" && (path === "/v1/account/lookup" || path === "/v1/account/password" || path === "/v1/account/delete" || path === "/v1/account/privacy" || path === "/v1/account/backup/put" || path === "/v1/account/backup/get" || path === "/v1/account/backup/delete");
     const isVoip = request.method === "POST" && (path === "/v1/voip/register" || path === "/v1/voip/wake");
     const isPush = request.method === "POST" && PUSH_PATHS.has(path);
-    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isReport && !isAccount && !isVoip && !isPush) {
+    if (!isHub && !isTurn && !isKlipyKey && !isSfu && !isFeed && !isAlanCover && !isReport && !isSahne && !isAccount && !isVoip && !isPush) {
       return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
     }
 
@@ -256,6 +259,11 @@ export default {
     if (isReport) {
       if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
       return handleReport(body, env, auth.identity);
+    }
+
+    if (isSahne) {
+      if (!(await allowIdentity(env, auth.identity))) return json(429, { ok: false, c: "rate_limited" });
+      return handleSahne(path, body, env, auth.identity);
     }
 
     if (isVoip) {
@@ -1093,6 +1101,37 @@ async function handleFeed(path: string, bodyBuf: ArrayBuffer, env: Env, identity
       state: claimed.state,
       store: store.ok ? store : undefined,
     });
+  }
+  return json(404, { ok: false, c: "not_found" });
+}
+
+async function handleSahne(path: string, bodyBuf: ArrayBuffer, env: Env, identity: string): Promise<Response> {
+  const body = parseJson(bodyBuf);
+  if (path === "/v1/sahne/visit") {
+    const host = typeof body.host === "string" ? body.host.trim().toLowerCase() : "";
+    const visited = await recordSahneVisit(env, identity, host);
+    if (!visited.ok) return json(visited.status, { ok: false, c: visited.c });
+    return json(200, { ok: true });
+  }
+  if (path === "/v1/sahne/iz") {
+    const host = typeof body.host === "string" ? body.host.trim().toLowerCase() : "";
+    const pose = typeof body.pose === "string" ? body.pose : "";
+    const sentence = typeof body.sentence === "string" ? body.sentence : "";
+    const stored = await putSahneIz(env, identity, host, pose, sentence);
+    if (!stored.ok) return json(stored.status, { ok: false, c: stored.c });
+    return jsonBody(200, { ok: true, item: stored.item });
+  }
+  if (path === "/v1/sahne/list") {
+    const host = typeof body.host === "string" && body.host ? body.host.trim().toLowerCase() : identity;
+    const listed = await listSahneIz(env, host);
+    if (!listed.ok) return json(listed.status, { ok: false, c: listed.c });
+    return jsonBody(200, { ok: true, items: listed.items });
+  }
+  if (path === "/v1/sahne/cember") {
+    const hosts = Array.isArray(body.hosts) ? body.hosts.filter((host): host is string => typeof host === "string") : [];
+    const state = await readSahneCember(env, identity, hosts);
+    if (!state.ok) return json(state.status, { ok: false, c: state.c });
+    return jsonBody(200, { ok: true, stages: state.stages });
   }
   return json(404, { ok: false, c: "not_found" });
 }

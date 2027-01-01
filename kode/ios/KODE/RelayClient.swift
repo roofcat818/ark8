@@ -376,6 +376,54 @@ final class RelayClient: NSObject, URLSessionWebSocketDelegate {
         }
     }
 
+    func recordSahneVisit(host: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/sahne/visit", body: ["host": host]) { ok, _ in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func leaveSahneIz(host: String, pose: String, sentence: String) async -> Bool {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/sahne/iz", body: ["host": host, "pose": pose, "sentence": sentence]) { ok, _ in
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    func listSahneIz(host: String) async -> [SahneIzItem] {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/sahne/list", body: ["host": host]) { ok, json in
+                let raw = (ok ? json?["items"] as? [[String: Any]] : nil) ?? []
+                let items = raw.compactMap { row -> SahneIzItem? in
+                    guard let id = row["id"] as? String,
+                          let from = row["from"] as? String,
+                          let pose = row["pose"] as? String,
+                          let sentence = row["sentence"] as? String else { return nil }
+                    let at = (row["at"] as? Double) ?? Double(row["at"] as? Int ?? 0)
+                    return SahneIzItem(id: id, from: from, pose: pose, sentence: sentence, at: Date(timeIntervalSince1970: at / 1000))
+                }
+                continuation.resume(returning: items)
+            }
+        }
+    }
+
+    func sahneCember(hosts: [String]) async -> [(host: String, izCount: Int, visitedAt: Double?)] {
+        await withCheckedContinuation { continuation in
+            postJSON(path: "/v1/sahne/cember", body: ["hosts": hosts]) { ok, json in
+                let raw = (ok ? json?["stages"] as? [[String: Any]] : nil) ?? []
+                let rows = raw.compactMap { row -> (String, Int, Double?)? in
+                    guard let host = row["host"] as? String else { return nil }
+                    let count = row["izCount"] as? Int ?? 0
+                    let visited = row["visitedAt"] as? Double
+                    return (host, count, visited)
+                }
+                continuation.resume(returning: rows)
+            }
+        }
+    }
+
     func listFeed(parent: String) async -> [String] {
         await withCheckedContinuation { continuation in
             postJSON(path: "/v1/feed/list", body: ["parent": parent]) { ok, json in
