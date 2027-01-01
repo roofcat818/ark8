@@ -91,7 +91,7 @@ extension AppModel {
         selectedTab = 2
         showSettings = false
         showOwnProfileCard = false
-        showSpark = false
+        showSpark = true
     }
 
     func setSparkFrameStyle(_ style: SparkFrameStyle, for character: SparkCharacterID) {

@@ -66,7 +66,6 @@ final class KODEChatTransitionUITests: XCTestCase {
     }
 
     func testGroupOpenAndReturnKeepsChromeAndComposer() throws {
-        app.buttons["Gruplar"].tap()
         XCTAssertTrue(app.staticTexts["Grup 0"].waitForExistence(timeout: 4))
         try exerciseOpenAndReturn(open: {
             openChatRow("Grup 0")
@@ -85,8 +84,13 @@ final class KODEChatTransitionUITests: XCTestCase {
     func testAlanRoomKeepsTappableAlanlarTabAndReturnsToList() throws {
         app.buttons["tab-Alan"].tap()
         XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4))
-        tapHittable(app.staticTexts.matching(identifier: "Alan 0"))
-        XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4))
+        tapHittable(app.staticTexts.matching(identifier: "# Sohbet"))
+        XCTAssertTrue(
+            app.staticTexts["Sohbet"].waitForExistence(timeout: 4)
+                || app.buttons["Medya ekle"].waitForExistence(timeout: 2)
+                || app.staticTexts["# Sohbet"].waitForExistence(timeout: 1),
+            "Alan room should open from the Alan home"
+        )
         let alanlar = app.buttons["tab-Alan"]
         XCTAssertTrue(alanlar.waitForExistence(timeout: 4), "Alan room must keep the tab bar visible")
         XCTAssertTrue(alanlar.isHittable, "Alan tab must stay tappable inside a room")

@@ -193,11 +193,7 @@ struct KODEApp: App {
                         KODETheme.shared.apply(.paper)
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEKagitStage1Tabs") {
-                        model.onboarded = true
-                        model.locked = false
-                        model.profile.displayName = "Kaan"
-                        model.profile.setupComplete = true
-                        model.ensureDemoPeer()
+                        model.ensureKagitHomeDemo()
                     }
                     if ProcessInfo.processInfo.arguments.contains("-KODEAlanDemo")
                         || ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")

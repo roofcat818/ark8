@@ -1209,6 +1209,7 @@ final class AppModel: ObservableObject, RelayClientDelegate {
             createdAt: now
         )
         alanlar = [alan]
+        showsAlanList = true
         messages = seededMessages
         persist()
         flushPersist()

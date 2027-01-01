@@ -34,25 +34,10 @@ private struct MainTabChrome: View {
                     CallMinimizedBar(call: call)
                 }
                 ZStack {
-                    tabPage(0) { ChatsHubView() }
-                    tabPage(2) {
-                        ZStack {
-                            WorldHubView()
-                                .opacity(model.showWorldViewer ? 0 : 1)
-                                .allowsHitTesting(!model.showWorldViewer)
-                            if model.showWorldViewer {
-                                WorldStoryViewer(onClose: {
-                                    withAnimation(.easeInOut(duration: 0.22)) {
-                                        model.showWorldViewer = false
-                                    }
-                                })
-                                .transition(.opacity)
-                            }
-                        }
-                        .animation(.easeInOut(duration: 0.22), value: model.showWorldViewer)
-                    }
-                    tabPage(3) { AlanlarView() }
-                    tabPage(4) { SettingsHubView(embedded: true) }
+                    tabPage(0) { KagitSohbetHomeView() }
+                    tabPage(2) { KagitSahneHomeView() }
+                    tabPage(3) { KagitAlanTabView() }
+                    tabPage(4) { KagitSenHomeView() }
                     if model.showFeedActivity, !model.hidesTabBar {
                         FeedActivityView()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -65,7 +50,6 @@ private struct MainTabChrome: View {
 
             if showsChrome {
                 VStack(spacing: 0) {
-                    KODEPersistentTopBar(statusMenuOpen: $statusMenuOpen)
                     Spacer(minLength: 0)
                         .allowsHitTesting(false)
                     if !keyboardOpen {
@@ -136,32 +120,11 @@ private struct MainTabChrome: View {
         .sheet(isPresented: $model.showNowPlaying) {
             NavigationStack { NowPlayingSettings() }
         }
-        .sheet(isPresented: $model.showFeedCreateSheet) {
-            FeedShareSheet(
-                onPost: {
-                    model.showFeedCreateSheet = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showNewPost = true }
-                },
-                onStory: {
-                    model.showFeedCreateSheet = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { model.showStoryCreator = true }
-                }
-            )
-            .presentationDetents([.height(560)])
-            .presentationDragIndicator(.visible)
-            .kagitSheet()
-        }
-        .sheet(isPresented: $model.showNewPost) {
-            KodeTermsGate { NewPostView() }
-        }
-        .fullScreenCover(isPresented: $model.showStoryCreator) {
-            KodeTermsGate { StoryCreatorView() }
-        }
         .sheet(isPresented: $model.showCallHistory) {
             CallsHistoryView()
         }
-        .onChange(of: model.showSpark) { _, open in
-            if open { model.openSparkHub(studio: false) }
+        .sheet(isPresented: $model.showSpark) {
+            SparkStoreSheet(startInStudio: model.sparkHubStartsInStudio)
         }
         .sheet(isPresented: $model.showIdentity) {
             IdentityView()
@@ -207,14 +170,9 @@ private struct MainTabChrome: View {
             model.showWorldViewer = false
             model.returnToAlanlarList()
         } else if on {
-            if model.showWorldViewer {
-                model.showWorldViewer = false
-            } else {
-                model.scrollToTopTick += 1
-            }
+            model.scrollToTopTick += 1
         } else {
             model.showWorldViewer = false
-            if index == 2 { model.worldHubSection = .feed }
         }
         model.selectedTab = index
     }
