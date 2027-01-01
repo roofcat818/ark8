@@ -718,7 +718,7 @@ struct CanliMasaIdleCard: View {
             Button { model.expandAlanMasa(alan: alan) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 4) {
-                        Text("Canlı Masa")
+                        Text(seatedCount > 0 ? "Masa · \(seatedCount)" : "Masa")
                             .font(KozFont.body(13, weight: .bold, relativeTo: .subheadline))
                             .foregroundStyle(Koz.paper)
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -804,19 +804,25 @@ struct CanliMasaOrtaCard: View {
 
     private func masaSeats(now: Date) -> some View {
         let identities = seatedIdentities
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                ForEach(identities.prefix(KodeLimits.voiceParticipantsMax), id: \.self) { identity in
-                    MasaPersonCard(alan: alan, identity: identity, compact: true, now: now)
+        return ZStack {
+            Circle()
+                .stroke(Kagit.line, lineWidth: 1.5)
+                .frame(width: 210, height: 210)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(identities.prefix(KodeLimits.voiceParticipantsMax), id: \.self) { identity in
+                        MasaPersonCard(alan: alan, identity: identity, compact: true, now: now)
+                    }
+                    if identities.count < KodeLimits.voiceParticipantsMax {
+                        emptySeat
+                    }
                 }
-                if identities.count < KodeLimits.voiceParticipantsMax {
-                    emptySeat
-                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 4)
             }
-            .padding(.horizontal, 2)
-            .padding(.vertical, 4)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .frame(minHeight: 220)
     }
 
     private var seatedIdentities: [String] {
@@ -1036,9 +1042,7 @@ struct MasaLiveControls: View {
                     icon: model.callCameraOn ? .camera : .cameraOff,
                     active: model.callCameraOn
                 ) { model.toggleCallCamera() }
-                if KODEFeatureFlags.screenSharingEnabled {
-                    alanScreenShareLabeledButton
-                }
+                alanScreenShareLabeledButton
                 labeledButton(
                     title: "Masadan Ayrıl",
                     icon: .leave,
@@ -1061,9 +1065,7 @@ struct MasaLiveControls: View {
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
             }
-            if KODEFeatureFlags.screenSharingEnabled {
-                alanScreenShareCompactButton
-            }
+            alanScreenShareCompactButton
             compactButton(icon: .leave, label: "Masadan Ayrıl", destructive: true) {
                 model.endCall()
             }
@@ -1090,9 +1092,7 @@ struct MasaLiveControls: View {
             compactButton(icon: model.callCameraOn ? .camera : .cameraOff, label: "Kamera") {
                 model.toggleCallCamera()
             }
-            if KODEFeatureFlags.screenSharingEnabled {
-                alanScreenShareCompactButton
-            }
+            alanScreenShareCompactButton
             compactButton(icon: "arrow.up.left.and.arrow.down.right", label: "Büyüt") {
                 model.expandAlanMasa()
             }
@@ -1107,7 +1107,9 @@ struct MasaLiveControls: View {
         let title = model.callScreenOn ? "Paylaşımı durdur" : (model.remoteScreenShare ? "Ekranı izle" : "Ekran paylaş")
         return ZStack {
             Button {
-                if model.remoteScreenShare {
+                if !KODEFeatureFlags.screenSharingEnabled {
+                    model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
+                } else if model.remoteScreenShare {
                     model.alanScreenTabOpen = true
                     model.showAlanScreenViewer = true
                 } else {
@@ -1145,7 +1147,9 @@ struct MasaLiveControls: View {
                 icon: model.callScreenOn || model.remoteScreenShare ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle",
                 label: model.callScreenOn ? "Durdur" : (model.remoteScreenShare ? "İzle" : "Ekran")
             ) {
-                if model.callScreenOn {
+                if !KODEFeatureFlags.screenSharingEnabled {
+                    model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
+                } else if model.callScreenOn {
                     model.toggleCallScreenShare()
                 } else if model.remoteScreenShare {
                     model.alanScreenTabOpen = true
