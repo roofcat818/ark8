@@ -454,14 +454,20 @@ struct AlanCanliSahneView: View {
 
     private func sahne(alan: KodeAlan, room: KodeAlanRoom) -> some View {
         VStack(spacing: 8) {
-            alanHeader(alan, room: room)
-                .padding(.horizontal, 12)
-                .frame(height: 52)
-                .background(Kagit.paper)
-                .zIndex(2)
             if masaStageOpen(alan) {
+                masaHeader(alan: alan, room: room)
+                    .padding(.horizontal, 12)
+                    .frame(height: 48)
+                    .background(Kagit.paper)
+                    .zIndex(2)
                 CanliMasaOrtaCard(alan: alan, summary: currentMasaSummary(alan), title: masaTitle(alan: alan))
                     .padding(.horizontal, 12)
+            } else {
+                alanHeader(alan, room: room)
+                    .padding(.horizontal, 12)
+                    .frame(height: 52)
+                    .background(Kagit.paper)
+                    .zIndex(2)
             }
             AlanRoomChatScreen(
                 alanID: alan.id,
@@ -469,7 +475,7 @@ struct AlanCanliSahneView: View {
                 embedded: true,
                 selectedRoomID: $selectedRoomID,
                 onAddRoom: alan.canModerate(model.kodeID) ? { showAddRoom = true } : nil,
-                aboveComposer: masaStageOpen(alan) ? nil : AnyView(masaDock(alan))
+                aboveComposer: nil
             )
             .id("\(alan.id)-\(room.id)")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -531,7 +537,13 @@ struct AlanCanliSahneView: View {
                 .accessibilityLabel("\(alan.name), ayarlar")
             }
             Spacer(minLength: 4)
-            Button { model.expandAlanMasa(alan: alan) } label: {
+            Button {
+                if model.isSeatedAtMasa(alanID: alan.id) {
+                    model.restoreAlanMasaOrta()
+                } else {
+                    model.expandAlanMasa(alan: alan)
+                }
+            } label: {
                 Text(seatedCount(alan) > 0 ? "Masa · \(seatedCount(alan))" : "Masa")
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(Kagit.pine)
@@ -548,6 +560,23 @@ struct AlanCanliSahneView: View {
                     .frame(width: 34, height: 34)
             }
             .accessibilityLabel("Üyeler ve davet")
+        }
+    }
+
+    private func masaHeader(alan: KodeAlan, room: KodeAlanRoom) -> some View {
+        HStack(spacing: 10) {
+            KagitBackButton(label: "Alan listesi") {
+                model.minimizeAlanMasa()
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Canlı Masa")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Text("\(roomTitle(room)) · \(alan.name)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+            }
+            Spacer()
         }
     }
 
@@ -768,61 +797,42 @@ struct CanliMasaOrtaCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(KozFont.heading(15))
-                            .foregroundStyle(AlanSahneTheme.text)
-                        Text("\(seatedIdentities.count)/\(KodeLimits.voiceParticipantsMax) koltuk")
-                            .font(KozFont.body(11.5, relativeTo: .caption))
-                            .foregroundStyle(AlanSahneTheme.secondary)
-                    }
-                    Spacer()
-                    Button("Küçült") { model.minimizeAlanMasa() }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AlanSahneTheme.text)
-                }
+            VStack(spacing: 12) {
                 masaSeats(now: context.date)
                 if model.isSeatedAtMasa(alanID: alan.id) {
-                    MasaLiveControls(style: .expanded)
+                    MasaPaperControls()
                 } else {
                     Button("Masaya katıl") { model.sitAtMasa(alan: alan) }
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Koz.onEmber)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(AlanSahneTheme.accent)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundStyle(Kagit.sheet)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Kagit.ink))
                         .accessibilityLabel("Masaya katıl")
                 }
             }
-            .padding(10)
-            .background(Koz.fold(18, sharp: 6).fill(Koz.layer))
-            .overlay(Koz.fold(18, sharp: 6).stroke(Koz.ember.opacity(0.45), lineWidth: 1))
+            .padding(.vertical, 4)
+            .background(Kagit.paper)
         }
     }
 
     private func masaSeats(now: Date) -> some View {
-        let identities = seatedIdentities
+        let identities = Array(seatedIdentities.prefix(8))
+        let count = max(identities.count, 1)
         return ZStack {
             Circle()
-                .stroke(Kagit.line, lineWidth: 1.5)
-                .frame(width: 210, height: 210)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(identities.prefix(KodeLimits.voiceParticipantsMax), id: \.self) { identity in
-                        MasaPersonCard(alan: alan, identity: identity, compact: true, now: now)
-                    }
-                    if identities.count < KodeLimits.voiceParticipantsMax {
-                        emptySeat
-                    }
-                }
-                .padding(.horizontal, 2)
-                .padding(.vertical, 4)
+                .stroke(Kagit.muted.opacity(0.55), style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
+                .frame(width: 196, height: 196)
+            ForEach(Array(identities.enumerated()), id: \.element) { index, identity in
+                let angle = Double(index) / Double(count) * 2 * Double.pi - Double.pi / 2
+                MasaPersonCard(alan: alan, identity: identity, compact: true, dense: true, now: now)
+                    .offset(x: CGFloat(cos(angle)) * 92, y: CGFloat(sin(angle)) * 92)
+            }
+            if identities.isEmpty {
+                emptySeat
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(minHeight: 220)
+        .frame(height: 280)
     }
 
     private var seatedIdentities: [String] {
@@ -870,7 +880,7 @@ struct MasaPersonCard: View {
 
     var body: some View {
         let name = displayName
-        let size: CGFloat = dense ? 40 : (compact ? 50 : 78)
+        let size: CGFloat = dense ? 36 : (compact ? 50 : 78)
         VStack(spacing: dense ? 4 : 6) {
             ZStack(alignment: .bottom) {
                 KozAvatarLink(personID: isSelf ? model.kodeID : memberID, name: name, callIdentity: identity) {
@@ -897,8 +907,8 @@ struct MasaPersonCard: View {
                 }
             }
             Text(name)
-                .font((dense ? Font.caption2 : Font.caption).weight(.semibold))
-                .foregroundStyle(AlanSahneTheme.text)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(Kagit.ink)
                 .lineLimit(1)
             if !dense {
                 Text(model.masaSeatDurationLabel(for: identity, now: now))
@@ -909,39 +919,33 @@ struct MasaPersonCard: View {
         .frame(width: compact && !dense ? 88 : nil)
         .frame(maxWidth: compact && !dense ? 88 : .infinity)
         .padding(.vertical, dense ? 6 : (compact ? 8 : 12))
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(dense ? Color.clear : AlanSahneTheme.elevated))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(dense ? Color.clear : (speaking ? AlanSahneTheme.accent : AlanSahneTheme.hairline), lineWidth: 1)
-        )
+        .background(Color.clear)
     }
 
     @ViewBuilder
     private func masaAvatar(name: String, size: CGFloat) -> some View {
+        let canvas = SparkFrameMetrics.canvasSide(avatar: size)
+        let contact = memberID.flatMap { id in model.contacts.first(where: { $0.id == id }) }
+        let character = (isSelf ? model.activeSparkCharacter : nil)
+            ?? contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
+            ?? AvatarPreset(rawValue: model.avatarPreset(personID: memberID, name: name, callIdentity: identity))?.sparkCharacter
         ZStack {
             TimelineView(.animation(minimumInterval: speaking ? 1.0 / 12.0 : 1, paused: !speaking || model.pausesAmbientMotion)) { context in
                 let level = max(0, min(1, model.speakingLevel(for: identity)))
-                let pulse = speaking ? 0.45 + 0.55 * abs(sin(context.date.timeIntervalSinceReferenceDate * (4 + level * 8))) : 0
-                RoundedRectangle(cornerRadius: (size + 8) * (ringIsRound ? 0.5 : 0.34), style: .continuous)
-                    .stroke(Koz.teal.opacity(speaking ? 0.35 + 0.65 * max(level, pulse) : (cameraOn ? 0.95 : 0.35)), lineWidth: speaking ? 2.2 + 2.4 * max(level, 0.25) : 2.4)
-                    .frame(width: size + 8, height: size + 8)
-                    .shadow(color: speaking ? Koz.teal.opacity(0.25 + 0.55 * max(level, pulse)) : .clear, radius: speaking ? 6 : 0)
+                let wave = model.pausesAmbientMotion ? 1 : (0.72 + 0.28 * abs(sin(context.date.timeIntervalSinceReferenceDate * (3 + level * 6))))
+                Circle()
+                    .fill(Kagit.clay.opacity(speaking ? (0.16 + 0.42 * level) * wave : 0))
+                    .frame(width: canvas + 18 + CGFloat(level) * 16, height: canvas + 18 + CGFloat(level) * 16)
             }
             if cameraOn, let preview = cameraPreview {
                 preview
                     .frame(width: size, height: size)
                     .clipShape(Circle())
             } else {
-                KAvatar(
-                    name: name,
-                    personID: memberID,
-                    callIdentity: identity,
-                    size: size,
-                    speaking: speaking
-                )
+                KagitPersonFace(personID: memberID, name: name, character: character, avatarSize: size)
             }
         }
-        .frame(width: size + 22, height: size + 22)
+        .frame(width: canvas + 28, height: canvas + 28)
     }
 
     private var ringIsRound: Bool {
@@ -1107,14 +1111,7 @@ struct MasaLiveControls: View {
         let title = model.callScreenOn ? "Paylaşımı durdur" : (model.remoteScreenShare ? "Ekranı izle" : "Ekran paylaş")
         return ZStack {
             Button {
-                if !KODEFeatureFlags.screenSharingEnabled {
-                    model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
-                } else if model.remoteScreenShare {
-                    model.alanScreenTabOpen = true
-                    model.showAlanScreenViewer = true
-                } else {
-                    model.toggleCallScreenShare()
-                }
+                model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: active ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle")
@@ -1147,16 +1144,7 @@ struct MasaLiveControls: View {
                 icon: model.callScreenOn || model.remoteScreenShare ? "rectangle.on.rectangle.fill" : "rectangle.on.rectangle",
                 label: model.callScreenOn ? "Durdur" : (model.remoteScreenShare ? "İzle" : "Ekran")
             ) {
-                if !KODEFeatureFlags.screenSharingEnabled {
-                    model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
-                } else if model.callScreenOn {
-                    model.toggleCallScreenShare()
-                } else if model.remoteScreenShare {
-                    model.alanScreenTabOpen = true
-                    model.showAlanScreenViewer = true
-                } else {
-                    model.toggleCallScreenShare()
-                }
+                model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
             }
             if model.callScreenOn {
                 BroadcastPickerButton()
@@ -1218,45 +1206,109 @@ struct MasaLiveControls: View {
     }
 }
 
+struct MasaPaperControls: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 0) {
+                paperControl(title: "Sessiz", leave: false) {
+                    model.toggleCallDeafened()
+                } icon: {
+                    ZStack {
+                        Circle()
+                            .stroke(Kagit.ink, lineWidth: 1.8)
+                            .frame(width: 16, height: 16)
+                        Circle()
+                            .fill(model.callDeafened ? Kagit.clay : Kagit.ink)
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                paperControl(title: "Hoparlör", leave: false) {
+                    model.setCallSpeaker(!model.callSpeaker)
+                } icon: {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                paperControl(title: "Küçült", leave: false) {
+                    model.minimizeAlanMasa()
+                } icon: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                paperControl(title: "Ayrıl", leave: true) {
+                    model.endCall()
+                } icon: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                }
+            }
+            HStack(spacing: 0) {
+                paperControl(title: "Kamera", leave: false) {
+                    model.toggleCallCamera()
+                } icon: {
+                    Image(systemName: model.callCameraOn ? "video.fill" : "video")
+                        .font(.system(size: 14, weight: .bold))
+                }
+                paperControl(title: "Ekran paylaş", leave: false) {
+                    model.toast = "Ekran paylaşımı bu sürümde yalnızca düğme"
+                } icon: {
+                    Image(systemName: "rectangle.on.rectangle")
+                        .font(.system(size: 14, weight: .bold))
+                }
+            }
+        }
+    }
+
+    private func paperControl<Icon: View>(title: String, leave: Bool, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                icon()
+                    .foregroundStyle(leave ? Kagit.sheet : Kagit.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(leave ? Kagit.clay : Kagit.sheet))
+                    .overlay(Circle().stroke(leave ? Kagit.clay : Kagit.line, lineWidth: 1))
+                Text(title)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Kagit.muted)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}
+
 struct MiniMasaBar: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(alanName)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(AlanSahneTheme.text)
-                            .lineLimit(1)
-                        Text("\(seatedCount) kişi · \(liveDuration(now: context.date))")
-                            .font(.caption2)
-                            .foregroundStyle(AlanSahneTheme.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if model.remoteScreenShare {
-                        Button("Ekran") {
-                            model.selectedTab = 3
-                            model.showsAlanList = false
-                            model.alanScreenTabOpen = true
-                            model.showAlanScreenViewer = true
-                        }
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(Koz.onEmber)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(AlanSahneTheme.accent)
-                        .clipShape(Capsule())
-                    }
-                }
-                MasaLiveControls(style: .compact)
+        HStack(spacing: 8) {
+            if let alan {
+                KozMasaFaces(alan: alan, identities: identities, side: 22)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .kozChrome(.top)
+            Text("Masa · \(seatedCount)")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Kagit.ink)
+            Spacer(minLength: 8)
+            Button("Aç") {
+                model.selectedTab = 3
+                model.showsAlanList = false
+                model.restoreAlanMasaOrta()
+            }
+            .font(.system(size: 11, weight: .heavy))
+            .foregroundStyle(Kagit.pine)
         }
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Kagit.sheet))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+    }
+
+    private var identities: [String] {
+        model.sfuRoster?.participants.map(\.identity) ?? []
     }
 
     private var alan: KodeAlan? {

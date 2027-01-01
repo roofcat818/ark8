@@ -562,12 +562,18 @@ struct AlanRoomChatScreen: View {
         } else {
         let sender = message.outgoing ? (model.profile.displayName.isEmpty ? "Sen" : model.profile.displayName) : (meta?.senderName ?? "Üye")
         let member = alan.members.first(where: { $0.id == (meta?.senderID ?? (message.outgoing ? model.kodeID : "")) })
+        let faceSide = SparkFrameMetrics.canvasSide(avatar: 28)
         HStack(alignment: .top, spacing: 8) {
             if collapsed {
-                Color.clear.frame(width: 32, height: 1)
+                Color.clear.frame(width: faceSide, height: 1)
             } else {
-                KozAvatarLink(personID: message.outgoing ? model.kodeID : senderID(message), name: sender) {
-                    KAvatar(name: sender, personID: message.outgoing ? model.kodeID : senderID(message), size: 32)
+                let personID = message.outgoing ? model.kodeID : senderID(message)
+                let contact = model.contacts.first(where: { $0.id == personID })
+                let character = message.outgoing
+                    ? model.activeSparkCharacter
+                    : contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
+                KozAvatarLink(personID: personID, name: sender) {
+                    KagitPersonFace(personID: personID, name: sender, character: character, avatarSize: 28)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
