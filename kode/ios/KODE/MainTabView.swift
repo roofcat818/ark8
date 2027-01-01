@@ -27,6 +27,8 @@ private struct MainTabChrome: View {
             VStack(spacing: 0) {
                 if model.showsMiniMasaBar {
                     MiniMasaBar()
+                        .safeAreaPadding(.top)
+                        .padding(.top, (model.selectedTab == 3 || model.selectedTab == 4) ? 54 : 0)
                 } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                     CallMinimizedBar(call: call)
                 }

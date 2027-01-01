@@ -1409,6 +1409,7 @@ struct CanliMasaExpandedScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .safeAreaPadding(.top)
             .background(Kagit.paper.ignoresSafeArea())
             .accessibilityIdentifier("masa.expanded")
         }

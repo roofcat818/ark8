@@ -123,6 +123,7 @@ extension AppModel {
         } else if masaPreferredSeat == nil {
             masaPreferredSeat = firstOpenMasaSeat(identities: masaPreviewIdentities(for: alan))
         }
+        let previewIdentities = masaPreviewIdentities(for: alan)
         masaConnectingAlanID = alan.id
         masaConnectStatus = "Bağlanıyor"
         KODESignpost.event("alan-sit")
@@ -132,7 +133,7 @@ extension AppModel {
         if !callSpeaker { setCallSpeaker(true) }
         restoreVisibleChrome()
         if settings.demoMode {
-            seatDemoMasa(alan: alan, room: room)
+            seatDemoMasa(alan: alan, room: room, previewIdentities: previewIdentities)
             return
         }
         if RelayRegionGate.blocked {
@@ -149,7 +150,7 @@ extension AppModel {
 
     /// Demo Masa has no relay. Seat the local user so Katıl and Masaya Otur
     /// actually place them at the table.
-    private func seatDemoMasa(alan: KodeAlan, room: KodeAlanRoom) {
+    private func seatDemoMasa(alan: KodeAlan, room: KodeAlanRoom, previewIdentities: [String]) {
         let contactID = CallChrome.alanRoomContactID(alanID: alan.id, roomID: room.id)
         activeCall = CallRecord(
             id: UUID().uuidString,
@@ -165,7 +166,7 @@ extension AppModel {
         callMinimized = true
         callPhase = "active"
         callMuted = false
-        var identities = masaPreviewIdentities(for: alan)
+        var identities = previewIdentities
         if !identities.contains(localCallIdentity) {
             identities.append(localCallIdentity)
         }
