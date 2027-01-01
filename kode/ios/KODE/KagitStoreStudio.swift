@@ -84,11 +84,14 @@ struct KagitStoreScreen: View {
                     .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(Kagit.clay)
             }
-            Image(KagitFace.asset(for: character))
-                .resizable()
-                .scaledToFit()
-                .frame(width: 58, height: 58)
-                .frame(maxWidth: .infinity)
+            SparkCharacterBadge(
+                character: character,
+                size: 36,
+                animated: !model.pausesAmbientMotion,
+                frameStyle: character.defaultFrameStyle,
+                level: model.questState.level
+            )
+            .frame(maxWidth: .infinity)
             Text(character.displayName)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(Kagit.ink)
@@ -351,6 +354,9 @@ struct KagitStudioScreen: View {
             Text("\(poseTitle(item)) · \(model.profile.frameStyle(for: item).title) · \(currentCover(item).title)")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Kagit.muted)
+            Text("Pakette \(SparkSticker.all(for: item).count) çıkartma")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Kagit.muted)
             if wearing {
                 Text("Profilde")
                     .font(.system(size: 11, weight: .bold))
@@ -358,14 +364,6 @@ struct KagitStudioScreen: View {
                     .padding(.horizontal, 8)
                     .frame(height: 22)
                     .background(Capsule().fill(Kagit.well))
-            }
-            HStack(spacing: 8) {
-                ForEach(Array(SparkSticker.all(for: item).prefix(5))) { sticker in
-                    Image(sticker.assetName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 40, height: 40)
-                }
             }
             Button(wearing ? "Kullanılıyor" : "Kullan") {
                 character = item
@@ -459,9 +457,80 @@ struct KagitStudioScreen: View {
                 }
             }
             mixLine("Poz", poseTitle(character)) { pick = .pose }
-            mixLine("Çerçeve", "\(model.profile.frameStyle(for: character).title) · \(model.questState.level)") { pick = .frame }
-            mixLine("Kapak", currentCover(character).title) { pick = .cover }
-            mixLine("Çıkartmalar", "\(SparkSticker.all(for: character).count) / \(SparkSticker.all(for: character).count)") {}
+            Text("ÇERÇEVELER · \(poseTitle(character).uppercased())")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(Kagit.muted)
+                .padding(.top, 12)
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(SparkFrameStyle.styles(for: character)) { frame in
+                    let on = model.profile.frameStyle(for: character) == frame
+                    Button {
+                        model.setSparkFrameStyle(frame, for: character)
+                    } label: {
+                        VStack(spacing: 6) {
+                            SparkCharacterBadge(
+                                character: character,
+                                size: 52,
+                                animated: false,
+                                frameStyle: frame,
+                                ozelPose: model.profile.ozelPose(for: character),
+                                level: model.questState.level
+                            )
+                            .overlay {
+                                if on {
+                                    Circle().stroke(Kagit.clay, lineWidth: 2).padding(-3)
+                                }
+                            }
+                            Text(frame.title)
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Kagit.ink)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("KAPAKLAR · AVATARDAN BAĞIMSIZ")
+                .font(.system(size: 12, weight: .bold))
+                .tracking(0.8)
+                .foregroundStyle(Kagit.muted)
+                .padding(.top, 12)
+            HStack(spacing: 10) {
+                ForEach(SparkProfileCoverStyle.covers(for: character)) { cover in
+                    let on = currentCover(character) == cover
+                    Button {
+                        model.setProfileCoverStyle(cover)
+                    } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            Image(cover.assetName)
+                                .resizable()
+                                .scaledToFill()
+                            Text(cover.title)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(Kagit.sheet)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(Kagit.ink.opacity(0.72)))
+                                .padding(8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 118)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .stroke(on ? Kagit.clay : Color.clear, lineWidth: 2)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("Seviye sayısı çerçevenin boyalı yuvasında durur. Kapak, profil fotoğrafıyla da kullanılabilir.")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Kagit.muted)
+                .padding(.top, 8)
         }
     }
 
@@ -501,22 +570,6 @@ struct KagitStudioScreen: View {
                     ForEach(SparkProfilePose.all(for: character)) { pose in
                         Button(pose.title) {
                             model.setProfilePose(pose)
-                            pick = nil
-                        }
-                        .foregroundStyle(Kagit.ink)
-                    }
-                } else if kind == .frame {
-                    ForEach(SparkFrameStyle.styles(for: character)) { frame in
-                        Button(frame.title) {
-                            model.setSparkFrameStyle(frame, for: character)
-                            pick = nil
-                        }
-                        .foregroundStyle(Kagit.ink)
-                    }
-                } else {
-                    ForEach(SparkProfileCoverStyle.covers(for: character)) { cover in
-                        Button(cover.title) {
-                            model.setProfileCoverStyle(cover)
                             pick = nil
                         }
                         .foregroundStyle(Kagit.ink)
