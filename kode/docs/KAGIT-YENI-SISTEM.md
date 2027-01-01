@@ -43,9 +43,9 @@ Emekli çerçeveler ve Duman Canavar görünmez.
 
 Profil kartı giyilen kapak, poz, çerçeve ve seviyeyi gösterir. Ad, KODE adı, durum ve kısa not durur. Sohbet yüzünden, Alan üyesinden ve Sahne yüzünden açılır. Düğmeler: Mesaj, Ara, Sahne.
 
-Avatar görünen her yerde mevcut Spark çerçevesi, mevcut ölçü ve oranıyla durur: Sahne yüz rayı ve sahne kartı, sohbet listesi, Alan üye yüzleri, profil kartı, gelen arama. Çerçeve yeniden çizilmez, boyanmaz, kırpılmaz. Sen kahramanı `ui-07`deki gibi çerçevesizdir: 112 pt daire, 3 pt `#F3EADC` kenar.
+Avatar görünen her yerde mevcut Spark çerçevesi, mevcut ölçü ve oranıyla durur: Sahne yüz rayı ve sahne kartı, sohbet listesi, Alan üye yüzleri, profil kartı, gelen arama, Canlı Masa koltukları. Çerçeve yeniden çizilmez, boyanmaz, kırpılmaz. Sen kahramanı `ui-07`deki gibi çerçevesizdir: 112 pt daire, 3 pt `#F3EADC` kenar.
 
-Alan ayarlarında Alan kapağı ve Alan fotoğrafı üstte büyük durur. Dokununca doğrudan değişir. Ayrı bir değiştir düğmesi yoktur.
+Alan evinin üst bandı Alan kapağını ve Alan fotoğrafını gösterir. Kapak yoksa `ui-04` pine geçişi kalır. Yönetici kapağa veya fotoğrafa dokununca doğrudan değişir. Alan ayarlarında Alan kapağı ve Alan fotoğrafı üstte büyük durur. Dokununca doğrudan değişir. Ayrı bir değiştir düğmesi yoktur.
 
 Gelen aramada arayanın giydiği kıyafet mini profil kartı olarak çıkar: kapak arkada, poz çerçevenin içinde, seviye yuvada.
 
@@ -55,7 +55,17 @@ Boş sohbet, dolu sohbet ekranının boş halidir. Aynı başlık, aynı yazı �
 
 Çember, Sahne’deki arkadaş grubu ekranıdır. Masa ile ilgisi yoktur.
 
-Canlı Masa’nın sahip tarafından istenen hali çember düzenindedir: üstte oturanlar çemberde durur, Sessiz ve Ayrıl düğmeleri görünür, sohbet aynı ekranda altta akar. Masa ile sohbet bugün birlikte görünmüyor. Kabul hedefi `ui-31`dir. Küçültülmüş Masa `ui-32`dir: sohbetin üstünde ince şerit, yüzler ve Aç.
+Canlı Masa’nın kabul hedefi `ui-31`dir. Bu aşamada Masa kurulmaz; kararlar Masa aşaması içindir.
+
+`ui-31` genişletilmiş Canlı Masa’dır: üstte koltuklar çemberde durur, altında Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti akar.
+
+Masa aşamasında kapanan sahip kararları:
+
+1. Koltukları bağlayan çember çizgisi daha görünür olur. Renk ve kalınlık kâğıt paletinde güçlenir.
+2. Koltuklar mevcut Spark çerçevesini mevcut ölçüde kullanır.
+3. Konuşma göstergesi, çerçevenin arkasında duran yumuşak bir ışık halkasıdır. Halka konuşanın ses düzeyine göre nabız atar. Çerçeve çizimi değişmez.
+
+Küçültülmüş Masa `ui-32`dir: oda sohbetinin üstünde ince şerit, yüzler ve Aç.
 
 ## Emekli
 
@@ -107,7 +117,7 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-01 Kapılar | kâğıt maket | Harita |
 | ui-02 Sohbet listesi | kâğıt maket | Bu aşamanın Sohbet evi |
 | ui-03 Sohbet | kâğıt maket | Sonraki aşama |
-| ui-04 Alan evi | kâğıt maket | Bu aşamanın Alan evi |
+| ui-04 Alan evi | kâğıt maket | Bu aşamanın Alan evi. Üst bant Alan kapağını, işaret Alan fotoğrafını gösterir |
 | ui-05 Alan odası | kâğıt maket | Sonraki aşama |
 | ui-06 Arama | kâğıt maket | Sonraki aşama |
 | ui-07 Sen | kâğıt maket | Bu aşamanın Sen evi. Kahraman çerçevesiz kalır |
@@ -134,8 +144,8 @@ Atlas konuşması sırasında çember, sahne ziyareti, iz bırakma ve küçük M
 | ui-28 Hikâye izleyici | emekli | Çizildi, yapılmaz |
 | ui-29 Çıkartma çekmecesi | kâğıt maket | |
 | ui-30 Boş sohbet | kâğıt maket | Dolu sohbetle aynı kabuk |
-| ui-31 Canlı Masa + sohbet | kâğıt maket | Üstte çember koltuk ve düğmeler, altta sohbet |
-| ui-32 Küçük Masa | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi |
+| ui-31 Canlı Masa + sohbet | kâğıt maket | Masa aşamasının hedefi. Üstte çember koltuk, Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti |
+| ui-32 Küçük Masa | kâğıt maket | Oda sohbetinin üstündeki küçültülmüş Masa şeridi |
 | ui-33 Çember | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi. Masa değildir |
 | ui-34 Sahne ziyareti | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi. Alan düğmesi makette yok; sahip kararı duruyor |
 | ui-35 İz bırak | kâğıt maket | Atlas sırasında kâğıtta yoktu, sonra çizildi |
@@ -166,7 +176,7 @@ Sahne evi örnek sahne verisini `-KODEKagitSahneSample` veya kabul çekimi `-KOD
 
 1. Belge, krom, dört ev, emekli girişler. Bu aşama. Sahne evi ui-08. Karakter seçimi Sahne sekmesine ilk giriştedir.
 2. Sohbet içi, boş sohbet, kişiler, aramalar, grup. `ui-03`, `ui-19`–`ui-22`, `ui-26`, `ui-27`, `ui-29`, `ui-30`.
-3. Alan odası, ayarlar, Masa. `ui-05`, `ui-23`, `ui-31`, `ui-32`. Masa üstte çember, altta sohbet.
+3. Alan odası, ayarlar, Masa. `ui-05`, `ui-23`, `ui-31`, `ui-32`. Masa hedefi `ui-31`: üstte çember koltuk, Sessiz / Hoparlör / Küçült / Ayrıl, altta `#genel` sohbeti. Küçültülmüş Masa `ui-32` oda sohbetinin üstündedir. Çember çizgisi kâğıt paletinde daha görünür olur. Koltuklar mevcut Spark çerçevesini mevcut ölçüde kullanır. Konuşma, çerçevenin arkasında ses düzeyine göre nabız atan yumuşak ışık halkasıdır; çerçeve çizimi değişmez.
 4. Arama ve gelen arama. `ui-06`, `ui-18b`.
 5. Sahne çemberi, ziyaret, iz, Sahne ilk giriş seçiminin tam ekranı. `ui-33`, `ui-34`, `ui-35`. Sunucu bu aşamada gerekir.
 6. Görevler. `ui-25`.

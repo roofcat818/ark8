@@ -997,6 +997,8 @@ struct AlanSettingsView: View {
     @State private var inviteCardStyleRaw: String?
     @State private var pickerItem: PhotosPickerItem?
     @State private var coverPickerItem: PhotosPickerItem?
+    @State private var showIconPicker = false
+    @State private var showCoverPicker = false
     @State private var roomName = ""
     @State private var roomKind = "text"
     @State private var showAddRoom = false
@@ -1122,6 +1124,8 @@ struct AlanSettingsView: View {
                 model.syncAlanKodi()
             }
             .onDisappear { if embedded, isAdmin, !profileSaved { saveProfile() } }
+            .photosPicker(isPresented: $showIconPicker, selection: $pickerItem, matching: .images)
+            .photosPicker(isPresented: $showCoverPicker, selection: $coverPickerItem, matching: .images)
             .sheet(isPresented: photoEditorPresented) {
                 alanPhotoEditor
             }
@@ -1287,50 +1291,84 @@ extension AlanSettingsView {
         )
     }
 
+    /// ui-23: kapak ve Alan fotoğrafı üstte büyük durur. Dokununca değişir.
     private func identityPreview(_ alan: KodeAlan) -> some View {
         let preview = previewAlan(alan)
-        return VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                AlanCoverFill(image: pendingCoverPreview(alan).flatMap { UIImage(data: $0) })
-                LinearGradient(colors: [.clear, Koz.surface.opacity(0.7), Koz.ink], startPoint: .center, endPoint: .bottom)
-            }
-            AlanFramedAvatar(alan: preview, size: 84)
-                .offset(y: -28)
-                .padding(.bottom, -20)
-            VStack(spacing: 4) {
-                Text(nameDraft.isEmpty ? alan.name : nameDraft)
-                    .font(KozFont.display(22))
-                    .foregroundStyle(Koz.paper)
-                Text(detailDraft.isEmpty ? "Açıklama yok" : detailDraft)
-                    .font(KozFont.body(13, relativeTo: .caption))
-                    .foregroundStyle(Koz.muted)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-            if isAdmin {
-                HStack(spacing: 8) {
-                    Button { photoEditorPresented.wrappedValue = true } label: {
-                        Label("Profil fotoğrafı", systemImage: "person.crop.circle")
-                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                            .frame(maxWidth: .infinity, minHeight: 36)
+        let coverImage = pendingCoverPreview(alan).flatMap { UIImage(data: $0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .bottomLeading) {
+                Button {
+                    if isAdmin { showCoverPicker = true }
+                } label: {
+                    Group {
+                        if let coverImage {
+                            Image(uiImage: coverImage)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        }
                     }
-                    .buttonStyle(KODEPillButtonStyle(role: .secondary))
-                    Button { showCoverEditor = true } label: {
-                        Label("Kapak", systemImage: "photo")
-                            .font(KozFont.body(12, weight: .semibold, relativeTo: .caption))
-                            .frame(maxWidth: .infinity, minHeight: 36)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 196)
+                    .clipped()
+                    .overlay {
+                        LinearGradient(
+                            colors: [.clear, Color(hex: "1C1612").opacity(0.62)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
                     }
-                    .buttonStyle(KODEPillButtonStyle(role: .primary))
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 12)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("alan.settings.cover")
+                .accessibilityLabel(isAdmin ? "Alan kapağı, değiştirmek için dokun" : "Alan kapağı")
+                HStack(alignment: .bottom, spacing: 12) {
+                    Button {
+                        if isAdmin { showIconPicker = true }
+                    } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Kagit.sheet)
+                            if let data = preview.iconJPEG, let image = UIImage(data: data) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Text(String(preview.name.prefix(1)).uppercased())
+                                    .font(.system(size: 32, weight: .heavy))
+                                    .foregroundStyle(Kagit.pine)
+                            }
+                        }
+                        .frame(width: 84, height: 84)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Kagit.paper, lineWidth: 3))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!isAdmin)
+                    .accessibilityIdentifier("alan.settings.photo")
+                    .accessibilityLabel(isAdmin ? "Alan fotoğrafı, değiştirmek için dokun" : "Alan fotoğrafı")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(nameDraft.isEmpty ? alan.name : nameDraft)
+                            .font(.system(size: 22, weight: .heavy))
+                            .foregroundStyle(Kagit.sheet)
+                        Text("\(alan.members.count) üye · davet açık")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color(hex: "F0E2D4"))
+                    }
+                    .padding(.bottom, 8)
+                    Spacer()
+                }
+                .padding(14)
+            }
+            .frame(height: 196)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            if isAdmin {
+                Text("Kapağa veya fotoğrafa dokun, değişir.")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Kagit.muted)
+                    .padding(.horizontal, 2)
             }
         }
-        .background(Koz.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Koz.line, lineWidth: 1))
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
     }
@@ -1396,6 +1434,26 @@ extension AlanSettingsView {
             coverEdit: coverEdit
         )
         coverEdit = .unchanged
+        profileSaved = !othersDirty
+    }
+
+    private func persistIconChange() {
+        guard let alan else { return }
+        if embedded {
+            saveProfile()
+            return
+        }
+        let othersDirty = nameDraft != alan.name
+            || detailDraft != alan.detail
+            || coverJPEG != alan.coverJPEG
+            || coverEdit != .unchanged
+        model.updateAlanProfile(
+            alanID: alanID,
+            name: alan.name,
+            detail: alan.detail,
+            iconJPEG: iconJPEG,
+            coverEdit: .unchanged
+        )
         profileSaved = !othersDirty
     }
 
@@ -1687,6 +1745,7 @@ extension AlanSettingsView {
             iconJPEG = jpeg
             // Choosing a photo switches the Alan back from the animated avatar.
             iconStyle = nil
+            persistIconChange()
         }
     }
 
@@ -1696,12 +1755,12 @@ extension AlanSettingsView {
     }
 }
 
-private struct AlanCoverCropItem: Identifiable {
+struct AlanCoverCropItem: Identifiable {
     let id = UUID()
     let data: Data
 }
 
-private struct AlanCoverCropSheet: View {
+struct AlanCoverCropSheet: View {
     let source: Data
     var onCrop: (Data) -> Void
     var onCancel: () -> Void

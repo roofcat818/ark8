@@ -1849,7 +1849,8 @@ struct ContactDetailSheet: View {
                             frameStyle: peerFrame,
                             size: 118,
                             animated: peerAnimated,
-                            ozelPose: live.avatarPose ?? 0
+                            ozelPose: live.avatarPose ?? 0,
+                            level: model.avatarLevel(personID: live.id, name: live.shownName)
                         )
                     }
                     .padding(.top, live.effectiveProfileCover != nil ? -90 : 0)

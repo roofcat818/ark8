@@ -36,6 +36,8 @@ final class AppModel: ObservableObject, RelayClientDelegate {
     var pausesAmbientMotion: Bool { settings.powerSaving || lowPowerModeEnabled }
     var powerSavingToggleOn: Bool { pausesAmbientMotion }
     @Published var contacts: [Contact] = []
+    /// Örnek ve bilinen kişi seviyeleri. Çerçeve yuvası boş kalmasın diye yüzlerde okunur.
+    var peerProfileLevels: [String: Int] = [:]
     @Published var messages: [ChatMessage] = [] {
         didSet { messageQueryCache.removeAll(keepingCapacity: true) }
     }

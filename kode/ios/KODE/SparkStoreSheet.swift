@@ -829,7 +829,7 @@ struct SparkStoreSheet: View {
             SparkCharacterBadge(
                 character: character,
                 size: side,
-                animated: false,
+                animated: !model.pausesAmbientMotion,
                 interactive: false,
                 frameStyle: frame,
                 ozelPose: model.profile.ozelPose(for: character),

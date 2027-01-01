@@ -541,7 +541,7 @@ struct AppearanceSettings: View {
                         .tint(model.palette.accent)
                         .foregroundStyle(model.palette.text)
                 }
-                settingsFooter("Güç tasarrufu üst çubuktaki yaprak düğmesinden açılır. Açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar.")
+                settingsFooter("Güç tasarrufu Sen ekranındaki satırdan açılır. Açıkken avatar, kapak, Sakal, arka plan ve emoji döngüleri durağan görüntüye geçer. Lightning gösterisi her zaman oynar.")
             }
             .padding(.vertical, 12)
         }

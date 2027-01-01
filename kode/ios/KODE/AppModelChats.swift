@@ -188,7 +188,27 @@ extension AppModel {
         UserDefaults.standard.set("kaan", forKey: "kode.username")
         ownedSparkItems.insert(SparkStoreCatalog.mistikAvatarItemID)
         sparkBalanceFifths = 128 * SparkPoints.fifthsPerPoint
+        questState = QuestStateSnapshot(
+            level: 12,
+            xp: 1200,
+            currentLevelXP: 1000,
+            nextLevelXP: 1400,
+            progress: 0.5,
+            referralCount: 0,
+            alanLiveSeconds: 0,
+            voiceCallSeconds: 0,
+            claimableCount: 2,
+            quests: []
+        )
+        peerProfileLevels = [
+            "KODE-KAGIT-ECE": 8,
+            "KODE-KAGIT-LARA": 5,
+            "KODE-KAGIT-MERT": 11,
+            "KODE-KAGIT-CAN": 4,
+            "KODE-KAGIT-ARDA": 6,
+        ]
         settings.biometricLock = true
+        settings.powerSaving = false
         settings.preferSpeaker = true
         settings.hideNotificationPreview = false
 
@@ -300,6 +320,12 @@ extension AppModel {
                 createdAt: now
             )
         ]
+        if let cover = UIImage(named: "MistikProfileCover")?.jpegData(compressionQuality: 0.86) {
+            alanlar[0].coverJPEG = cover
+        }
+        if let icon = UIImage(named: "MistikAvatar_static")?.jpegData(compressionQuality: 0.9) {
+            alanlar[0].iconJPEG = MediaSanitizer.alanIconJPEG(from: icon) ?? icon
+        }
         feedActivity = (0..<3).map { index in
             FeedActivityItem(
                 id: "kagit-note-\(index)",

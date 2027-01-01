@@ -39,14 +39,12 @@ struct KozCallCardShell<Content: View>: View {
         ZStack {
             Koz.surface
             if let cover = contact?.effectiveProfileCover {
-                GeometryReader { geo in
-                    Image(cover.assetName)
-                        .resizable()
-                        .scaledToFill()
-                        .sakalLife(cover.assetName)
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                }
+                SparkProfileCoverView(
+                    style: cover,
+                    height: 280,
+                    animated: (contact?.avatarAnimated ?? true) && !model.pausesAmbientMotion,
+                    fadeToColor: Koz.ink
+                )
             } else {
                 KozBackdrop()
                 RadialGradient(colors: [Koz.ember.opacity(0.22), .clear], center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 260)

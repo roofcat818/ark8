@@ -91,10 +91,11 @@ struct HowKODEWorksView: View {
             Button(english ? "Continue" : "Devam", action: onFinished)
                 .buttonStyle(KagitButtonStyle(kind: .primaryClay, height: 48, radius: 16))
                 .padding(.horizontal, 16)
-                .padding(.bottom, 28)
+                .padding(.bottom, 48)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Kagit.paper.ignoresSafeArea())
+        .ignoresSafeArea(edges: .bottom)
         .accessibilityIdentifier("intro.ui16")
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 import KODECore
 
 // MARK: - Ortak yüz
@@ -32,11 +33,15 @@ enum KagitFace {
 /// Maket halkası veya yeni çerçeve çizilmez. Emekli çerçeve `resolved` ile canlı varsayılana döner.
 struct KagitPersonFace: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.kodePauseMotion) private var pauseMotion
     var personID: String?
     var name: String
     var character: SparkCharacterID?
     var avatarSize: CGFloat
-    var showsLevel: Bool = false
+
+    private var motion: Bool {
+        !pauseMotion && model.avatarAnimated(personID: personID, name: name)
+    }
 
     var body: some View {
         Group {
@@ -44,35 +49,21 @@ struct KagitPersonFace: View {
                 SparkCharacterBadge(
                     character: character,
                     size: avatarSize,
-                    animated: false,
+                    animated: motion,
                     frameStyle: resolvedFrame(for: character),
                     showsSavedScene: personID == nil || personID == model.kodeID,
                     ozelPose: model.avatarPose(for: character, personID: personID, name: name),
-                    level: showsLevel ? model.questState.level : nil
+                    level: model.avatarLevel(personID: personID, name: name)
                 )
-            } else if showsLevel {
+            } else {
                 BasicProfileFrameAvatar(
                     assetName: "profile_basic",
                     size: avatarSize,
-                    level: model.questState.level,
-                    animated: false
+                    level: model.avatarLevel(personID: personID, name: name),
+                    animated: motion
                 ) {
                     Circle().fill(Kagit.well)
                 }
-            } else {
-                let canvas = SparkFrameMetrics.canvasSide(avatar: avatarSize)
-                let hole = canvas * 0.619 * 1.02
-                ZStack {
-                    Circle()
-                        .fill(Kagit.well)
-                        .frame(width: hole, height: hole)
-                    Image("profile_basic")
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: canvas, height: canvas)
-                }
-                .frame(width: canvas, height: canvas)
             }
         }
         .accessibilityLabel(name)
@@ -81,6 +72,42 @@ struct KagitPersonFace: View {
     private func resolvedFrame(for character: SparkCharacterID) -> SparkFrameStyle {
         let raw = model.avatarFrame(personID: personID, name: name)
         return SparkFrameStyle.resolved(raw, for: character)
+    }
+}
+
+/// Sen kahramanı çerçevesiz kalır; poz videosu dairenin içinde oynar.
+struct KagitFramelessHeroFace: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.kodePauseMotion) private var pauseMotion
+    var size: CGFloat
+
+    var body: some View {
+        let character = model.activeSparkCharacter ?? .mistik
+        let motion = !pauseMotion && model.avatarAnimated(personID: model.kodeID, name: model.profile.displayName)
+        let pose = SparkProfilePose.resolved(model.profile.ozelPose(for: character), for: character)
+        ZStack {
+            Circle().fill(Color(hex: "2A221C"))
+            if let pose, let video = pose.videoResource {
+                SparkLoopingVideoView(
+                    videoName: video,
+                    stillAsset: pose.avatarAsset,
+                    circular: true,
+                    animated: motion
+                )
+                .padding(6)
+            } else if character == .kaptan {
+                KaptanCharacterAvatar(size: size * 0.86, animated: motion, showsSavedScene: true)
+            } else if character == .mistik {
+                MistikCharacterAvatar(size: size * 0.86, animated: motion)
+            } else {
+                Image(pose?.avatarAsset ?? KagitFace.heroAsset(for: character))
+                    .resizable()
+                    .scaledToFit()
+                    .padding(8)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 }
 
@@ -396,8 +423,7 @@ struct KagitSohbetHomeView: View {
                     personID: personID,
                     name: title,
                     character: character,
-                    avatarSize: 52,
-                    showsLevel: personID == model.kodeID
+                    avatarSize: 52
                 )
                 if online {
                     Circle()
@@ -512,6 +538,11 @@ struct KagitAlanHomeView: View {
     @State private var showJoin = false
     @State private var nameDraft = ""
     @State private var codeDraft = ""
+    @State private var showIconPicker = false
+    @State private var showCoverPicker = false
+    @State private var iconPickerItem: PhotosPickerItem?
+    @State private var coverPickerItem: PhotosPickerItem?
+    @State private var coverCropItem: AlanCoverCropItem?
 
     private var alan: KodeAlan? { model.orderedAlanlar().first }
 
@@ -527,6 +558,22 @@ struct KagitAlanHomeView: View {
         .sheet(isPresented: $showSettings) {
             if let alan {
                 AlanSettingsView(alanID: alan.id)
+            }
+        }
+        .photosPicker(isPresented: $showIconPicker, selection: $iconPickerItem, matching: .images)
+        .photosPicker(isPresented: $showCoverPicker, selection: $coverPickerItem, matching: .images)
+        .onChange(of: iconPickerItem) { _, item in
+            Task { await applyPickedIcon(item) }
+        }
+        .onChange(of: coverPickerItem) { _, item in
+            Task { await applyPickedCover(item) }
+        }
+        .fullScreenCover(item: $coverCropItem) { item in
+            AlanCoverCropSheet(source: item.data) { cropped in
+                saveCover(cropped)
+                coverCropItem = nil
+            } onCancel: {
+                coverCropItem = nil
             }
         }
         .alert("Alan oluştur", isPresented: $showCreate) {
@@ -575,36 +622,136 @@ struct KagitAlanHomeView: View {
         .ignoresSafeArea(edges: .top)
     }
 
+    /// ui-04 kapak bandı. Kapak yoksa pine geçiş kalır. Fotoğraf Alan’ın kendi fotoğrafıdır.
     private func cover(_ alan: KodeAlan) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
-            HStack(spacing: 12) {
+        let admin = alan.canAdminister(model.kodeID)
+        let coverImage = alanCoverImage(alan)
+        return ZStack(alignment: .bottomLeading) {
+            Button {
+                if admin {
+                    showCoverPicker = true
+                } else {
+                    showSettings = true
+                }
+            } label: {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Kagit.sheet)
-                    Image("MistikAvatar_static")
-                        .resizable()
-                        .scaledToFit()
-                        .padding(4)
+                    if let coverImage {
+                        Image(uiImage: coverImage)
+                            .resizable()
+                            .scaledToFill()
+                        LinearGradient(
+                            colors: [.clear, Color(hex: "1C1612").opacity(0.62)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
+                    } else {
+                        LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
                 }
-                .frame(width: 64, height: 64)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Kagit.paper, lineWidth: 3))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(alan.name)
-                        .font(.system(size: 24, weight: .heavy))
-                        .foregroundStyle(Kagit.sheet)
-                    Text("\(alan.members.count) üye · davet kodu açık")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color(hex: "D7EFE9"))
+                .frame(maxWidth: .infinity)
+                .frame(height: 196)
+                .clipped()
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("alan.cover")
+            .accessibilityLabel(admin ? "Alan kapağı, değiştirmek için dokun" : "Alan kapağı")
+            HStack(spacing: 12) {
+                alanPhotoMark(alan, admin: admin)
+                Button {
+                    showSettings = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(alan.name)
+                            .font(.system(size: 24, weight: .heavy))
+                            .foregroundStyle(Kagit.sheet)
+                        Text("\(alan.members.count) üye · davet kodu açık")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color(hex: "D7EFE9"))
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Alan ayarları")
                 Spacer()
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
         }
         .frame(height: 196)
-        .contentShape(Rectangle())
-        .onTapGesture { showSettings = true }
+        .clipped()
         .accessibilityElement(children: .contain)
+    }
+
+    private func alanCoverImage(_ alan: KodeAlan) -> UIImage? {
+        if let image = model.displayedAlanCoverImage(alan) { return image }
+        guard let data = model.displayedAlanCover(alan) ?? alan.coverJPEG else { return nil }
+        return UIImage(data: data)
+    }
+
+    private func alanPhotoMark(_ alan: KodeAlan, admin: Bool) -> some View {
+        Button {
+            if admin {
+                showIconPicker = true
+            } else {
+                showSettings = true
+            }
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Kagit.sheet)
+                if let data = alan.iconJPEG, let image = UIImage(data: data) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text(String(alan.name.prefix(1)).uppercased())
+                        .font(.system(size: 26, weight: .heavy))
+                        .foregroundStyle(Kagit.pine)
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Kagit.paper, lineWidth: 3))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("alan.photo")
+        .accessibilityLabel(admin ? "Alan fotoğrafı, değiştirmek için dokun" : "Alan fotoğrafı")
+    }
+
+    private func applyPickedIcon(_ item: PhotosPickerItem?) async {
+        guard let alan, alan.canAdminister(model.kodeID),
+              let item,
+              let data = try? await item.loadTransferable(type: Data.self),
+              let jpeg = MediaSanitizer.alanIconJPEG(from: data) else { return }
+        await MainActor.run {
+            model.updateAlanProfile(
+                alanID: alan.id,
+                name: alan.name,
+                detail: alan.detail,
+                iconJPEG: jpeg,
+                coverEdit: .unchanged
+            )
+            iconPickerItem = nil
+        }
+    }
+
+    private func applyPickedCover(_ item: PhotosPickerItem?) async {
+        guard let alan, alan.canAdminister(model.kodeID),
+              let item,
+              let data = try? await item.loadTransferable(type: Data.self) else { return }
+        await MainActor.run {
+            coverCropItem = AlanCoverCropItem(data: data)
+            coverPickerItem = nil
+        }
+    }
+
+    private func saveCover(_ cropped: Data) {
+        guard let alan, alan.canAdminister(model.kodeID) else { return }
+        model.updateAlanProfile(
+            alanID: alan.id,
+            name: alan.name,
+            detail: alan.detail,
+            iconJPEG: alan.iconJPEG,
+            coverEdit: .replace(cropped)
+        )
     }
 
     private func masaCard(_ alan: KodeAlan) -> some View {
@@ -698,8 +845,7 @@ struct KagitAlanHomeView: View {
                     personID: member.id,
                     name: member.displayName,
                     character: character,
-                    avatarSize: 36,
-                    showsLevel: member.id == model.kodeID
+                    avatarSize: 36
                 )
             }
         }
@@ -818,7 +964,7 @@ struct KagitSahneHomeView: View {
                     .foregroundStyle(Kagit.ink)
                 Spacer()
                 HStack(spacing: 6) {
-                    SparkEmblemView(size: 22, animated: false, showHalo: false)
+                    SparkEmblemView(size: 22, animated: !model.pausesAmbientMotion, showHalo: false)
                     Text(SparkPoints.displayText(fifths: model.sparkBalanceFifths))
                         .font(.system(size: 16, weight: .heavy))
                         .foregroundStyle(Kagit.gold)
@@ -838,8 +984,7 @@ struct KagitSahneHomeView: View {
                                     personID: item.personID,
                                     name: item.personName,
                                     character: item.character,
-                                    avatarSize: 52,
-                                    showsLevel: item.personID == model.kodeID
+                                    avatarSize: 52
                                 )
                                 .opacity(index == selectedIndex ? 1 : 0.92)
                                 Text(item.personName)
@@ -853,6 +998,7 @@ struct KagitSahneHomeView: View {
                 }
                 .padding(.horizontal, 16)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 14)
 
             if let stage {
@@ -921,8 +1067,7 @@ struct KagitSahneHomeView: View {
                 personID: stage.personID,
                 name: stage.personName,
                 character: stage.character,
-                avatarSize: 124,
-                showsLevel: stage.personID == model.kodeID
+                avatarSize: 124
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .padding(.trailing, 8)
@@ -972,8 +1117,7 @@ struct KagitSahneHomeView: View {
                                 personID: nil,
                                 name: character.displayName,
                                 character: character,
-                                avatarSize: 72,
-                                showsLevel: false
+                                avatarSize: 72
                             )
                             Text(character.displayName)
                                 .font(.system(size: 14, weight: .bold))
@@ -1093,6 +1237,7 @@ struct KagitSenHomeView: View {
                         row("Gizlilik ve kilit", model.settings.biometricLock ? "Face ID" : "Kapalı") { route = .privacy }
                         row("Arama ve Ses İzi", model.settings.preferSpeaker ? "Hoparlör" : "Ahize") { route = .calls }
                         row("Bildirimler", model.settings.hideNotificationPreview ? "gizli" : "açık") { route = .notifications }
+                        powerRow
                         row("Diğer ayarlar", "hesap, görünüm") { showAllSettings = true }
                     }
                     .padding(.horizontal, 16)
@@ -1126,14 +1271,7 @@ struct KagitSenHomeView: View {
         ZStack(alignment: .bottom) {
             LinearGradient(colors: [Kagit.profileTop, Kagit.ink], startPoint: .top, endPoint: .bottom)
             VStack(spacing: 8) {
-                ZStack {
-                    Circle().fill(Color(hex: "2A221C"))
-                    Image(KagitFace.heroAsset(for: model.activeSparkCharacter ?? .mistik))
-                        .resizable()
-                        .scaledToFit()
-                        .padding(8)
-                }
-                .frame(width: 112, height: 112)
+                KagitFramelessHeroFace(size: 112)
                 .overlay(Circle().stroke(Kagit.paper, lineWidth: 3))
                 Text(model.profile.displayName)
                     .font(.system(size: 24, weight: .heavy))
@@ -1203,6 +1341,37 @@ struct KagitSenHomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+
+    /// ui-07’de Bildirimler’in altındaki boş kâğıt. Kahramana binmez.
+    private var powerRow: some View {
+        let on = model.powerSavingToggleOn
+        return Button {
+            model.togglePowerSaving()
+        } label: {
+            HStack(spacing: 10) {
+                PowerSavingGlyph(size: 18, lit: on)
+                Text("Güç tasarrufu")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
+                Text(on ? "Açık" : "Kapalı")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(on ? Kagit.pine : Kagit.muted)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .background(Kagit.sheet)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(on ? Kagit.pine.opacity(0.45) : Kagit.line, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("sen.powerSaving")
+        .accessibilityLabel(on ? "Güç tasarrufu açık" : "Güç tasarrufu kapalı")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func row(_ title: String, _ detail: String, action: @escaping () -> Void) -> some View {

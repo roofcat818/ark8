@@ -75,7 +75,7 @@ struct KozProfileHero: View {
                         animated: motion,
                         showsSavedScene: personID == model.kodeID,
                         ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name),
-                        level: personID == model.kodeID ? model.questState.level : nil
+                        level: model.avatarLevel(personID: personID, name: name)
                     )
                 }
                 .padding(.top, cover != nil ? -84 : 12)
@@ -86,7 +86,7 @@ struct KozProfileHero: View {
                         .id(cover.rawValue)
                 }
                 ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
-                    BasicProfileFrameAvatar(assetName: "profile_basic", size: 104, level: 1, animated: false) {
+                    BasicProfileFrameAvatar(assetName: "profile_basic", size: 104, level: model.avatarLevel(personID: personID, name: name), animated: motion) {
                         KAvatar(name: name, personID: personID, size: 104)
                     }
                 }

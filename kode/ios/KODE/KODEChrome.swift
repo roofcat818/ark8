@@ -41,7 +41,8 @@ struct KODEHeaderChrome: ViewModifier {
 /// Single bottom clearance for the overlaid tab bar. Screens must not add their own 64/78/88 gaps.
 /// Sıcak kâğıt sekme çubuğu: yükseklik 68, alt 22. İçerik home indicator üstünde kalır.
 enum KODEChromeMetrics {
-    static let tabBarClearance: CGFloat = 112
+    /// Maket: sekme 68 + alt boşluk 22 + içerik payı. Çubuk fiziksel alta indiği için 104.
+    static let tabBarClearance: CGFloat = 104
 }
 
 extension View {

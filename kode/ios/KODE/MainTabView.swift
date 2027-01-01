@@ -62,8 +62,11 @@ private struct MainTabChrome: View {
                         }
                     }
                 }
+                // Maket sekme çubuğu fiziksel alta 22 pt oturur; ev göstergesi üstüne biner.
+                .ignoresSafeArea(edges: .bottom)
             }
         }
+        .frame(width: UIScreen.main.bounds.width)
         .background(KODESwipeBack())
         .overlay(alignment: .topTrailing) {
             if statusMenuOpen && showsChrome {
@@ -154,6 +157,8 @@ private struct MainTabChrome: View {
     private func tabPage<Content: View>(_ index: Int, @ViewBuilder content: () -> Content) -> some View {
         let on = model.selectedTab == index
         return content()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
             .background(KODEPageInteraction(enabled: on))
