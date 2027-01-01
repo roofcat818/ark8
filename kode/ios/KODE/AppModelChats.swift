@@ -591,7 +591,7 @@ extension AppModel {
                     pendingOpenAlanID = alan.id
                     pendingOpenRoomID = "room-genel"
                     previewAlanMasaID = alan.id
-                    alanMasaPresentation = .orta
+                    alanMasaPresentation = .buyuk
                     showsAlanList = false
                 }
             }
@@ -681,7 +681,7 @@ extension AppModel {
             pendingOpenAlanID = alan.id
             pendingOpenRoomID = "room-genel"
             previewAlanMasaID = alan.id
-            alanMasaPresentation = .orta
+            alanMasaPresentation = .buyuk
             showsAlanList = false
         }
         if ProcessInfo.processInfo.arguments.contains("-KODEAlanChatDemo")

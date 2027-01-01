@@ -964,14 +964,9 @@ struct NewMessageFriendSheet: View {
                                     character: AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter,
                                     avatarSize: KagitListRow.framedHole
                                 )
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(contact.shownName)
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(Kagit.ink)
-                                    Text(contact.displayedPresence == .online ? "Çevrimiçi" : "Çevrimdışı")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundStyle(Kagit.muted)
-                                }
+                                Text(contact.shownName)
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(Kagit.ink)
                                 Spacer()
                             }
                             .padding(.horizontal, 16)
@@ -1363,6 +1358,7 @@ struct KagitAlanHomeView: View {
                 .frame(height: 32)
                 .background(Kagit.pine)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityIdentifier("masa.home.join")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

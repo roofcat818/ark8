@@ -27,9 +27,6 @@ private struct MainTabChrome: View {
             VStack(spacing: 0) {
                 if model.showsMiniMasaBar {
                     MiniMasaBar()
-                        // Persistent top bar overlays this stack. Keep Masa controls below it.
-                        .padding(.top, UIDevice.current.userInterfaceIdiom == .pad ? 68 : (UIScreen.main.bounds.width <= 375 ? 58 : 62))
-                        .background(Kagit.sheet)
                 } else if model.callMinimized, let call = model.activeCall, !model.isAlanHangout {
                     CallMinimizedBar(call: call)
                 }
@@ -47,6 +44,13 @@ private struct MainTabChrome: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if model.showsExpandedAlanMasa {
+                CanliMasaExpandedScreen()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(20)
+            }
 
             if showsChrome {
                 VStack(spacing: 0) {
