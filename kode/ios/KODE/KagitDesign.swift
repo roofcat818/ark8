@@ -102,7 +102,7 @@ enum KagitTab: Int, CaseIterable, Identifiable {
 // MARK: - Çizgi ikonlar (20×20, stroke 1.8)
 
 struct KagitStrokeIcon: View {
-    enum Kind { case sohbet, alan, sahne, sen }
+    enum Kind { case sohbet, alan, alanBack, sahne, sen }
 
     var kind: Kind
     var size: CGFloat = 20
@@ -140,6 +140,19 @@ private struct KagitIconShape: Shape {
             path.addLine(to: p(4, 16.5))
             path.addLine(to: p(4, 7.5))
             path.closeSubpath()
+        case .alanBack:
+            path.move(to: p(12, 3))
+            path.addLine(to: p(20, 7.5))
+            path.addLine(to: p(20, 16.5))
+            path.addLine(to: p(12, 21))
+            path.addLine(to: p(4, 16.5))
+            path.addLine(to: p(4, 7.5))
+            path.closeSubpath()
+            path.move(to: p(14.2, 9.2))
+            path.addLine(to: p(9.4, 12))
+            path.addLine(to: p(14.2, 14.8))
+            path.move(to: p(9.6, 12))
+            path.addLine(to: p(16.2, 12))
         case .sahne:
             path.addEllipse(in: CGRect(x: rect.minX + 5 * s, y: rect.minY + 5 * s, width: 14 * s, height: 14 * s))
             path.move(to: p(12, 8))
@@ -161,6 +174,7 @@ struct KagitTabBar: View {
     var selectedTab: Int
     var sohbetBadge: Int = 0
     var alanBadge: Int = 0
+    var alanReturnsToList: Bool = false
     var onSelect: (KagitTab) -> Void
 
     var body: some View {
@@ -213,14 +227,14 @@ struct KagitTabBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("tab-\(tab.title)")
-        .accessibilityLabel(tab.title)
+        .accessibilityLabel(tab == .alan && alanReturnsToList ? "Alan listesine dön" : tab.title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func iconKind(_ tab: KagitTab) -> KagitStrokeIcon.Kind {
         switch tab {
         case .sohbet: return .sohbet
-        case .alan: return .alan
+        case .alan: return alanReturnsToList ? .alanBack : .alan
         case .sahne: return .sahne
         case .sen: return .sen
         }

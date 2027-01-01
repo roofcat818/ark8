@@ -84,6 +84,8 @@ final class KODEChatTransitionUITests: XCTestCase {
     func testAlanRoomKeepsTappableAlanlarTabAndReturnsToList() throws {
         app.buttons["tab-Alan"].tap()
         XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4))
+        tapHittable(app.staticTexts.matching(identifier: "Alan 0"))
+        XCTAssertTrue(app.staticTexts["# Sohbet"].waitForExistence(timeout: 4) || app.buttons["Alan ayarları"].waitForExistence(timeout: 2))
         tapHittable(app.staticTexts.matching(identifier: "# Sohbet"))
         XCTAssertTrue(
             app.staticTexts["Sohbet"].waitForExistence(timeout: 4)
@@ -96,9 +98,38 @@ final class KODEChatTransitionUITests: XCTestCase {
         XCTAssertTrue(alanlar.isHittable, "Alan tab must stay tappable inside a room")
         assertNoBlackSafeAreaStrips(XCUIScreen.main.screenshot().image)
         alanlar.tap()
+        XCTAssertTrue(app.staticTexts["Alanlar"].waitForExistence(timeout: 4), "Alan must return to the Alanlar list")
         XCTAssertTrue(app.staticTexts["Alan 0"].waitForExistence(timeout: 4), "Alan must return to the main Alan list")
         XCTAssertTrue(app.buttons["tab-Alan"].isHittable)
         assertNoBlackSafeAreaStrips(XCUIScreen.main.screenshot().image)
+    }
+
+    func testAlanTabRetapReturnsFromHomeAndRoomToAlanlarList() throws {
+        app.buttons["tab-Alan"].tap()
+        XCTAssertTrue(app.staticTexts["Alanlar"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["tab-Alan"].waitForExistence(timeout: 2))
+        tapHittable(app.staticTexts.matching(identifier: "Alan 0"))
+        XCTAssertTrue(
+            app.buttons["Alan ayarları"].waitForExistence(timeout: 4)
+                || app.staticTexts["Alan 0"].waitForExistence(timeout: 2),
+            "Opening an Alan row should show that Alan home"
+        )
+        let backTab = app.buttons["Alan listesine dön"]
+        XCTAssertTrue(backTab.waitForExistence(timeout: 4), "Alan tab should offer a return to the list")
+        backTab.tap()
+        XCTAssertTrue(app.staticTexts["Alanlar"].waitForExistence(timeout: 4))
+        tapHittable(app.staticTexts.matching(identifier: "Alan 0"))
+        tapHittable(app.staticTexts.matching(identifier: "# Sohbet"))
+        XCTAssertTrue(
+            app.staticTexts["Sohbet"].waitForExistence(timeout: 4)
+                || app.buttons["Medya ekle"].waitForExistence(timeout: 2)
+                || app.staticTexts["# Sohbet"].waitForExistence(timeout: 1)
+        )
+        XCTAssertTrue(app.buttons["Alan listesine dön"].waitForExistence(timeout: 4))
+        app.buttons["Alan listesine dön"].tap()
+        XCTAssertTrue(app.staticTexts["Alanlar"].waitForExistence(timeout: 4), "Alan tab re-tap must pop the room back to the list")
+        app.buttons["tab-Alan"].tap()
+        XCTAssertTrue(app.staticTexts["Alanlar"].waitForExistence(timeout: 2), "Re-tap at the Alan root stays on the list")
     }
 
     func testQuickTabSwitchKeepsVisiblePageTappableAndMesajlarSwipeBack() throws {

@@ -810,36 +810,72 @@ struct KagitSohbetHomeView: View {
 
 struct KagitAlanTabView: View {
     @EnvironmentObject var model: AppModel
-    @State private var showAlanlar = false
+    @State private var roomOpen = false
+
+    /// Room, settings, and invite still live on the existing stage screen.
+    private var stageRequested: Bool {
+        roomOpen
+            || model.pendingOpenRoomID != nil
+            || model.pendingAlanSettingsID != nil
+            || model.pendingAlanInviteID != nil
+    }
 
     var body: some View {
         Group {
-            if showAlanlar, !model.alanlar.isEmpty, model.showsAlanList {
+            if model.alanlar.isEmpty {
+                KagitAlanHomeView(onOpenAlanlar: {})
+            } else if stageRequested {
+                AlanCanliSahneView()
+            } else if model.showsAlanList && model.pendingOpenAlanID == nil {
                 KagitAlanlarListView(
-                    onClose: { showAlanlar = false },
+                    onClose: {},
                     onOpen: { alan in
                         model.rememberVisitedAlan(alan.id)
                         model.latestAlanIsNew = false
-                        showAlanlar = false
+                        model.viewingAlanID = alan.id
+                        model.pendingOpenAlanID = alan.id
+                        model.showsAlanList = false
+                        roomOpen = false
                     }
                 )
-            } else if model.alanlar.isEmpty || model.showsAlanList {
-                KagitAlanHomeView(onOpenAlanlar: { showAlanlar = true })
             } else {
-                AlanCanliSahneView()
+                KagitAlanHomeView(onOpenAlanlar: { model.returnToAlanlarList() })
             }
         }
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-KODEKagitAlanlar") {
-                showAlanlar = true
+                model.showsAlanList = true
             }
+            openPendingStageIfNeeded()
         }
         .onChange(of: model.alanListResetTick) { _, _ in
-            showAlanlar = false
+            roomOpen = false
         }
         .onChange(of: model.showsAlanList) { _, list in
-            if !list { showAlanlar = false }
+            if list { roomOpen = false }
         }
+        .onChange(of: model.pendingOpenRoomID) { _, id in
+            if id != nil { openPendingStageIfNeeded() }
+        }
+        .onChange(of: model.pendingAlanSettingsID) { _, id in
+            if id != nil { openPendingStageIfNeeded() }
+        }
+        .onChange(of: model.pendingAlanInviteID) { _, id in
+            if id != nil { openPendingStageIfNeeded() }
+        }
+        .onChange(of: model.pendingOpenAlanID) { _, id in
+            if id != nil, !stageRequested {
+                model.showsAlanList = false
+            }
+        }
+    }
+
+    private func openPendingStageIfNeeded() {
+        guard model.pendingOpenRoomID != nil
+            || model.pendingAlanSettingsID != nil
+            || model.pendingAlanInviteID != nil else { return }
+        model.showsAlanList = false
+        roomOpen = true
     }
 }
 
@@ -1302,20 +1338,6 @@ struct KagitAlanlarListView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Button(action: onClose) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Kagit.ink)
-                    .frame(width: 34, height: 34)
-                    .background(Kagit.sheet)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(Kagit.line, lineWidth: 1)
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Alan evi")
             Text("Alanlar")
                 .font(.system(size: 28, weight: .heavy))
                 .foregroundStyle(Kagit.ink)

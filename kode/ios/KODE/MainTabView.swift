@@ -56,7 +56,8 @@ private struct MainTabChrome: View {
                         KagitTabBar(
                             selectedTab: model.selectedTab,
                             sohbetBadge: model.chatsUnreadTotal,
-                            alanBadge: model.alanUnreadTotal
+                            alanBadge: model.alanUnreadTotal,
+                            alanReturnsToList: model.selectedTab == 3 && !model.alanlar.isEmpty && !model.showsAlanList
                         ) { tab in
                             selectTab(tab.rawValue)
                         }
@@ -175,7 +176,13 @@ private struct MainTabChrome: View {
         model.showFeedActivity = false
         if index == 3 {
             model.showWorldViewer = false
-            model.returnToAlanlarList()
+            if on {
+                if model.showsAlanList || model.alanlar.isEmpty {
+                    model.scrollToTopTick += 1
+                } else {
+                    model.returnToAlanlarList()
+                }
+            }
         } else if on {
             model.scrollToTopTick += 1
         } else {
