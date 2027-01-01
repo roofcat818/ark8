@@ -161,7 +161,7 @@ struct KagitPackDetail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack(alignment: .bottomLeading) {
-                        SparkProfileCoverView(style: character.defaultProfileCoverStyle, height: 168, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink)
+                        SparkProfileCoverView(style: character.defaultProfileCoverStyle, height: 168, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(character.displayName)
                                 .font(.system(size: 24, weight: .heavy))
@@ -172,6 +172,7 @@ struct KagitPackDetail: View {
                         }
                         .padding(14)
                     }
+                    .frame(maxWidth: .infinity)
                     .frame(height: 168)
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
@@ -184,12 +185,10 @@ struct KagitPackDetail: View {
                             ForEach(SparkProfilePose.all(for: character)) { pose in
                                 thumb(pose.fullAsset)
                             }
-                            if let sticker = SparkSticker.all(for: character).first {
-                                thumb(sticker.assetName)
-                            }
                             ForEach(SparkProfileCoverStyle.covers(for: character)) { cover in
                                 thumb(cover.assetName)
                             }
+                            stickerPackTile(character)
                         }
                     }
                     Text("ÇERÇEVELER · SEVİYE YUVASI")
@@ -235,6 +234,29 @@ struct KagitPackDetail: View {
             .frame(width: 72, height: 72)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+    }
+
+    /// Üç çıkartma yelpaze gibi üst üste durur; tek poz görseli değildir.
+    private func stickerPackTile(_ character: SparkCharacterID) -> some View {
+        let stickers = Array(SparkSticker.all(for: character).prefix(3))
+        return ZStack {
+            ForEach(Array(stickers.enumerated()), id: \.element.id) { index, sticker in
+                Image(sticker.assetName)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(3)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Kagit.sheet))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                    .rotationEffect(.degrees(Double(index - 1) * 18))
+                    .offset(x: CGFloat(index - 1) * 14, y: CGFloat(index == 1 ? -4 : 5))
+            }
+        }
+        .frame(width: 72, height: 72)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Kagit.well))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+        .accessibilityLabel("\(SparkSticker.all(for: character).count) çıkartma")
     }
 }
 
@@ -331,29 +353,38 @@ struct KagitStudioScreen: View {
 
     private func packageCard(_ item: SparkCharacterID, featured: Bool) -> some View {
         let wearing = model.profile.avatarPreset.sparkCharacter == item
+        let face: CGFloat = 52
+        let canvas = SparkFrameMetrics.canvasSide(avatar: face)
         return VStack(spacing: 8) {
-            ZStack(alignment: .bottom) {
-                SparkProfileCoverView(style: currentCover(item), height: 148, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink)
-                    .frame(height: 148)
-                    .clipped()
-                SparkHeroProfileAvatar(
+            ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    SparkProfileCoverView(style: currentCover(item), height: 148, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 148)
+                        .clipped()
+                    Color.clear.frame(height: canvas / 2)
+                }
+                SparkCharacterBadge(
                     character: item,
-                    frameStyle: model.profile.frameStyle(for: item),
-                    size: 132 * SparkFrameMetrics.holeRatio,
+                    size: face,
                     animated: !model.pausesAmbientMotion,
+                    frameStyle: model.profile.frameStyle(for: item),
                     ozelPose: model.profile.ozelPose(for: item),
                     level: model.questState.level
                 )
-                .offset(y: 36)
+                .offset(y: 148 - canvas / 2)
             }
-            .frame(height: 196)
+            .frame(maxWidth: .infinity)
+            .frame(height: 148 + canvas / 2)
             Text(item.displayName)
                 .font(.system(size: 18, weight: .heavy))
                 .foregroundStyle(Kagit.ink)
-                .padding(.top, 28)
+                .padding(.top, 8)
+                .padding(.horizontal, 14)
             Text("\(poseTitle(item)) · \(model.profile.frameStyle(for: item).title) · \(currentCover(item).title)")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Kagit.muted)
+                .padding(.horizontal, 14)
             Text("Pakette \(SparkSticker.all(for: item).count) çıkartma")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Kagit.muted)
@@ -374,9 +405,11 @@ struct KagitStudioScreen: View {
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Kagit.ink))
+            .padding(.horizontal, 14)
         }
-        .padding(14)
+        .padding(.bottom, 14)
         .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Kagit.sheet))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Kagit.line, lineWidth: 1))
         .onTapGesture { character = item }
     }
@@ -417,7 +450,7 @@ struct KagitStudioScreen: View {
 
     private var mixPreview: some View {
         ZStack {
-            SparkProfileCoverView(style: currentCover(character), height: 248, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink)
+            SparkProfileCoverView(style: currentCover(character), height: 248, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
             SparkHeroProfileAvatar(
                 character: character,
                 frameStyle: model.profile.frameStyle(for: character),

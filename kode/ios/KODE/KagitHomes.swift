@@ -1631,7 +1631,7 @@ struct KagitSahneHomeView: View {
             NavigationStack { QuestsHubView() }
         }
         .sheet(isPresented: $showStore) {
-            SparkStoreSheet(startInStudio: studio)
+            SparkStoreSheet(startInStudio: studio || model.sparkHubStartsInStudio)
         }
         .sheet(item: $yazContact) { contact in
             NavigationStack {
@@ -1736,10 +1736,12 @@ struct KagitSahneHomeView: View {
                     }
                     door("Mağaza", "yeni yüz") {
                         studio = false
+                        model.sparkHubStartsInStudio = false
                         showStore = true
                     }
                     door("Stüdyo", "poz, kapak") {
                         studio = true
+                        model.sparkHubStartsInStudio = true
                         showStore = true
                     }
                 }

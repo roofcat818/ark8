@@ -1637,19 +1637,33 @@ struct SparkProfileCoverView: View {
     var animated: Bool = true
     var fadeToColor: Color = Color(hex: "151A2C")
     var fit: Bool = false
+    /// Kartı kenardan kenara doldurur. Kapalıyken eski en-boy oranı korunur.
+    var fill: Bool = false
 
     var body: some View {
-        Color.clear
-            .aspectRatio(SparkCoverMetrics.aspectRatio, contentMode: .fit)
-            .overlay {
+        Group {
+            if fill {
                 GeometryReader { geo in
                     coverBody(height: geo.size.height)
                         .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
                 }
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+            } else {
+                Color.clear
+                    .aspectRatio(SparkCoverMetrics.aspectRatio, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geo in
+                            coverBody(height: geo.size.height)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .allowsHitTesting(false)
+        }
+        .clipped()
+        .allowsHitTesting(false)
     }
 
     @ViewBuilder
@@ -1659,7 +1673,8 @@ struct SparkProfileCoverView: View {
                 videoName: video,
                 stillAsset: style.assetName,
                 circular: false,
-                animated: animated
+                animated: animated,
+                fill: fill
             )
             .id(style.rawValue)
             .overlay(alignment: .bottom) {
@@ -1675,7 +1690,7 @@ struct SparkProfileCoverView: View {
             case .kaptanHarbor:
                 KaptanAnimatedProfileCoverView(height: height, animated: animated, fadeToColor: fadeToColor)
             case .lopLagoon, .minderDusk, .sakalGrove:
-                OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fit)
+                OzelAnimatedProfileCoverView(style: style, height: height, animated: animated, fadeToColor: fadeToColor, fit: fill ? false : fit)
             default:
                 standardCoverBody(height: height)
             }
@@ -1695,7 +1710,7 @@ struct SparkProfileCoverView: View {
                 ZStack {
                     Image(style.assetName)
                         .resizable()
-                        .aspectRatio(contentMode: .fit)
+                        .aspectRatio(contentMode: fill ? .fill : .fit)
                         .sakalLife(style.assetName)
                         .frame(width: geo.size.width, height: height)
                         .offset(x: drift, y: -drift * 0.45)

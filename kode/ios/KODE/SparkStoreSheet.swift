@@ -20,10 +20,12 @@ struct SparkStoreSheet: View {
     }
 
     var inHub = false
+    private let startInStudio: Bool
     @State private var activeTab: StoreTab
 
     init(inHub: Bool = false, startInStudio: Bool = false) {
         self.inHub = inHub
+        self.startInStudio = startInStudio
         _activeTab = State(initialValue: startInStudio ? .studio : .store)
     }
     @State private var storeFilter: StoreFilter = .all
@@ -91,7 +93,7 @@ struct SparkStoreSheet: View {
                 }
             }
             .task {
-                if model.sparkHubStartsInStudio {
+                if startInStudio || model.sparkHubStartsInStudio {
                     activeTab = .studio
                     model.sparkHubStartsInStudio = false
                 }
