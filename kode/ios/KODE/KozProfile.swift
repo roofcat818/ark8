@@ -60,39 +60,19 @@ struct KozProfileHero: View {
         let preset = model.avatarPreset(personID: personID, name: name)
         let character = SparkStoreCatalog.character(forPreset: preset)
         let motion = !model.pausesAmbientMotion && model.avatarAnimated(personID: personID, name: name)
-        VStack(spacing: 0) {
-            if let character {
-                let cover = coverStyle(for: character)
-                if let cover {
-                    SparkProfileCoverView(style: cover, height: 240, animated: motion, fadeToColor: Koz.ink)
-                        .id(cover.rawValue)
-                }
-                ProfileCardAvatarButton(personID: personID ?? "", name: name, heroSize: 112) {
-                    SparkHeroProfileAvatar(
-                        character: character,
-                        frameStyle: SparkFrameStyle.resolved(model.avatarFrame(personID: personID, name: name), for: character),
-                        size: 112,
-                        animated: motion,
-                        showsSavedScene: personID == model.kodeID,
-                        ozelPose: model.avatarPose(for: character, personID: personID ?? "", name: name),
-                        level: model.avatarLevel(personID: personID, name: name)
-                    )
-                }
-                .padding(.top, cover != nil ? -84 : 12)
-            } else {
-                let cover = peerCover
-                if let cover {
-                    SparkProfileCoverView(style: cover, height: 240, animated: motion, fadeToColor: Koz.ink)
-                        .id(cover.rawValue)
-                }
-                ProfileCardAvatarButton(personID: personID ?? "", name: name, plainSize: 104) {
-                    BasicProfileFrameAvatar(assetName: "profile_basic", size: 104, level: model.avatarLevel(personID: personID, name: name), animated: motion) {
-                        KAvatar(name: name, personID: personID, size: 104)
-                    }
-                }
-                .padding(.top, cover != nil ? -84 : 20)
-            }
-        }
+        KagitCoverHero(
+            cover: peerCover,
+            character: character,
+            frameStyle: character.map { SparkFrameStyle.resolved(model.avatarFrame(personID: personID, name: name), for: $0) },
+            pose: character.map { model.avatarPose(for: $0, personID: personID, name: name) },
+            level: model.avatarLevel(personID: personID, name: name),
+            name: name,
+            coverHeight: 196,
+            faceSize: 72,
+            animated: motion,
+            fadeToColor: Kagit.ink,
+            showsSavedScene: personID == model.kodeID
+        )
         .frame(maxWidth: .infinity)
     }
 

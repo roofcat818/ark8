@@ -160,8 +160,19 @@ struct KagitPackDetail: View {
             .padding(.horizontal, 16)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ZStack(alignment: .bottomLeading) {
-                        SparkProfileCoverView(style: character.defaultProfileCoverStyle, height: 168, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
+                    ZStack(alignment: .topLeading) {
+                        KagitCoverHero(
+                            cover: character.defaultProfileCoverStyle,
+                            character: character,
+                            frameStyle: character.defaultFrameStyle,
+                            pose: 0,
+                            level: model.questState.level,
+                            name: character.displayName,
+                            coverHeight: 168,
+                            faceSize: 52,
+                            animated: !model.pausesAmbientMotion,
+                            fadeToColor: Kagit.ink
+                        )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(character.displayName)
                                 .font(.system(size: 24, weight: .heavy))
@@ -171,10 +182,8 @@ struct KagitPackDetail: View {
                                 .foregroundStyle(Color(hex: "F0E2D4"))
                         }
                         .padding(14)
+                        .padding(.top, 88)
                     }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 168)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
 
                     Text("PAKETTE")
                         .font(.system(size: 12, weight: .bold))
@@ -353,29 +362,21 @@ struct KagitStudioScreen: View {
 
     private func packageCard(_ item: SparkCharacterID, featured: Bool) -> some View {
         let wearing = model.profile.avatarPreset.sparkCharacter == item
-        let face: CGFloat = 52
-        let canvas = SparkFrameMetrics.canvasSide(avatar: face)
         return VStack(spacing: 8) {
-            ZStack(alignment: .top) {
-                VStack(spacing: 0) {
-                    SparkProfileCoverView(style: currentCover(item), height: 148, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 148)
-                        .clipped()
-                    Color.clear.frame(height: canvas / 2)
-                }
-                SparkCharacterBadge(
-                    character: item,
-                    size: face,
-                    animated: !model.pausesAmbientMotion,
-                    frameStyle: model.profile.frameStyle(for: item),
-                    ozelPose: model.profile.ozelPose(for: item),
-                    level: model.questState.level
-                )
-                .offset(y: 148 - canvas / 2)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 148 + canvas / 2)
+            KagitCoverHero(
+                cover: currentCover(item),
+                character: item,
+                frameStyle: model.profile.frameStyle(for: item),
+                pose: model.profile.ozelPose(for: item),
+                level: model.questState.level,
+                name: item.displayName,
+                coverHeight: 148,
+                faceSize: 52,
+                cornerRadius: 0,
+                animated: !model.pausesAmbientMotion,
+                fadeToColor: Kagit.ink,
+                showsSavedScene: true
+            )
             Text(item.displayName)
                 .font(.system(size: 18, weight: .heavy))
                 .foregroundStyle(Kagit.ink)
@@ -449,19 +450,19 @@ struct KagitStudioScreen: View {
     }
 
     private var mixPreview: some View {
-        ZStack {
-            SparkProfileCoverView(style: currentCover(character), height: 248, animated: !model.pausesAmbientMotion, fadeToColor: Kagit.ink, fill: true)
-            SparkHeroProfileAvatar(
-                character: character,
-                frameStyle: model.profile.frameStyle(for: character),
-                size: 132 * SparkFrameMetrics.holeRatio,
-                animated: !model.pausesAmbientMotion,
-                ozelPose: model.profile.ozelPose(for: character),
-                level: model.questState.level
-            )
-        }
-        .frame(height: 248)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        KagitCoverHero(
+            cover: currentCover(character),
+            character: character,
+            frameStyle: model.profile.frameStyle(for: character),
+            pose: model.profile.ozelPose(for: character),
+            level: model.questState.level,
+            name: character.displayName,
+            coverHeight: 196,
+            faceSize: 64,
+            animated: !model.pausesAmbientMotion,
+            fadeToColor: Kagit.ink,
+            showsSavedScene: true
+        )
     }
 
     private var mixRows: some View {

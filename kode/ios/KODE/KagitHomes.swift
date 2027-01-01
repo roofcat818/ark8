@@ -75,7 +75,86 @@ struct KagitPersonFace: View {
     }
 }
 
-/// Sen kahramanı çerçevesiz kalır; poz videosu dairenin içinde oynar.
+/// Kapak ve çerçeveli yüz. Kapak kenardan kenara dolar. Yüz, kapağın alt kenarına yarım biner; ikisi de görünür.
+struct KagitCoverHero: View {
+    var cover: SparkProfileCoverStyle?
+    var character: SparkCharacterID?
+    var frameStyle: SparkFrameStyle? = nil
+    var pose: Int? = nil
+    var level: Int?
+    var name: String = ""
+    var coverHeight: CGFloat = 168
+    var faceSize: CGFloat = 64
+    var cornerRadius: CGFloat = 22
+    var animated: Bool = true
+    var fadeToColor: Color = Kagit.ink
+    var showsSavedScene: Bool = false
+
+    private var canvas: CGFloat {
+        character == nil ? faceSize : SparkFrameMetrics.canvasSide(avatar: faceSize)
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            VStack(spacing: 0) {
+                coverLayer
+                Color.clear.frame(height: canvas / 2)
+            }
+            face
+                .offset(y: coverHeight - canvas / 2)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: coverHeight + canvas / 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(name)
+    }
+
+    private var coverLayer: some View {
+        Group {
+            if let cover {
+                SparkProfileCoverView(
+                    style: cover,
+                    height: coverHeight,
+                    animated: animated,
+                    fadeToColor: fadeToColor,
+                    fill: true
+                )
+            } else {
+                LinearGradient(colors: [Kagit.profileTop, Kagit.ink], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: coverHeight)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var face: some View {
+        if let character {
+            SparkCharacterBadge(
+                character: character,
+                size: faceSize,
+                animated: animated,
+                frameStyle: frameStyle ?? character.defaultFrameStyle,
+                showsSavedScene: showsSavedScene,
+                ozelPose: pose,
+                level: level
+            )
+        } else {
+            BasicProfileFrameAvatar(
+                assetName: "profile_basic",
+                size: faceSize,
+                level: level ?? 1,
+                animated: animated
+            ) {
+                Circle().fill(Kagit.well)
+            }
+        }
+    }
+}
+
+/// Eski Sen yüzü. Kahraman artık `KagitCoverHero` ile çerçeveli çizilir.
 struct KagitFramelessHeroFace: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.kodePauseMotion) private var pauseMotion
@@ -137,6 +216,7 @@ struct KagitSohbetHomeView: View {
     @State private var showArchive = false
     @State private var showNewCall = false
     @State private var showAddFriend = false
+    @State private var showNewMessage = false
     @State private var profileContact: Contact?
 
     var body: some View {
@@ -176,6 +256,15 @@ struct KagitSohbetHomeView: View {
             }
             .sheet(isPresented: $showAddFriend) {
                 AddFriendSheet()
+            }
+            .sheet(isPresented: $showNewMessage) {
+                NewMessageFriendSheet { contact in
+                    showNewMessage = false
+                    openContact(contact.id)
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Kagit.paper)
             }
             .sheet(item: $profileContact) { contact in
                 ContactDetailSheet(contact: contact, editNickname: {}, standalone: true)
@@ -266,7 +355,7 @@ struct KagitSohbetHomeView: View {
         .padding(.top, 8)
     }
 
-    /// Kişiler and Aramalar get one header action. Mesajlar leaves the space empty.
+    /// Her bölümün kendi başlık simgesi vardır. Geçiş aynı yerde değişir.
     @ViewBuilder
     private var headerSegmentAction: some View {
         let motion = !model.pausesAmbientMotion
@@ -283,7 +372,10 @@ struct KagitSohbetHomeView: View {
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.86)))
             case .messages:
-                EmptyView()
+                headerIconButton(symbol: "square.and.pencil", label: "Yeni mesaj") {
+                    showNewMessage = true
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.86)))
             }
         }
         .animation(motion ? .easeInOut(duration: 0.18) : nil, value: model.chatsHubSection)
@@ -814,6 +906,85 @@ struct KagitSohbetHomeView: View {
     private func openGroup(_ id: String) {
         model.enterConversationChrome("thread:g:\(id)")
         selectedGroupID = id
+    }
+}
+
+/// Yeni mesaj: arkadaş listesi. Dokununca o kişinin bire bir sohbeti açılır.
+struct NewMessageFriendSheet: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    var onPick: (Contact) -> Void
+    @State private var query = ""
+
+    private var friends: [Contact] {
+        model.contacts
+            .filter { $0.friendship == "friends" && !$0.blocked }
+            .filter { contact in
+                let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !q.isEmpty else { return true }
+                return contact.shownName.localizedCaseInsensitiveContains(q)
+                    || contact.username.localizedCaseInsensitiveContains(q)
+            }
+            .sorted { $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Yeni mesaj")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundStyle(Kagit.ink)
+                Spacer()
+                Button("Kapat") { dismiss() }
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Kagit.clay)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            TextField("Arkadaş ara", text: $query)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Kagit.ink)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(Kagit.sheet)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Kagit.line, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(friends) { contact in
+                        Button {
+                            onPick(contact)
+                        } label: {
+                            HStack(spacing: 10) {
+                                KagitPersonFace(
+                                    personID: contact.id,
+                                    name: contact.shownName,
+                                    character: AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter,
+                                    avatarSize: KagitListRow.framedHole
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(contact.shownName)
+                                        .font(.system(size: 16, weight: .bold))
+                                        .foregroundStyle(Kagit.ink)
+                                    Text(contact.displayedPresence == .online ? "Çevrimiçi" : "Çevrimdışı")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(Kagit.muted)
+                                }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(height: KagitListRow.height)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(contact.shownName)
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .background(Kagit.paper)
     }
 }
 
@@ -1979,25 +2150,33 @@ struct KagitSenHomeView: View {
         }
     }
 
-    /// ui-07 kahramanı çerçevesizdir. Çerçeve avatarlarda durur, bu dairede durmaz.
+    /// Sen kahramanı: kapak tam genişlik, çerçeveli yüz kapağın alt kenarına yarım biner. Seviye rozettedir.
     private var hero: some View {
-        ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Kagit.profileTop, Kagit.ink], startPoint: .top, endPoint: .bottom)
-            VStack(spacing: 8) {
-                KagitFramelessHeroFace(size: 112)
-                .overlay(Circle().stroke(Kagit.paper, lineWidth: 3))
-                Text(model.profile.displayName)
-                    .font(.system(size: 24, weight: .heavy))
-                    .foregroundStyle(Kagit.sheet)
-                Text(heroLine)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Kagit.line)
-            }
-            .padding(.bottom, 16)
-            .padding(.top, 87)
+        let character = model.activeSparkCharacter
+        let motion = !model.pausesAmbientMotion && model.avatarAnimated(personID: model.kodeID, name: model.profile.displayName)
+        return VStack(spacing: 8) {
+            KagitCoverHero(
+                cover: model.activeProfileCover ?? character?.defaultProfileCoverStyle,
+                character: character,
+                frameStyle: character.map { model.profile.frameStyle(for: $0) },
+                pose: character.map { model.profile.ozelPose(for: $0) },
+                level: model.questState.level,
+                name: model.profile.displayName,
+                coverHeight: 220,
+                faceSize: 72,
+                cornerRadius: 0,
+                animated: motion,
+                fadeToColor: Kagit.ink,
+                showsSavedScene: true
+            )
+            Text(model.profile.displayName)
+                .font(.system(size: 24, weight: .heavy))
+                .foregroundStyle(Kagit.ink)
+            Text(heroLine)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Kagit.muted)
         }
-        .frame(height: 250)
-        .clipped()
+        .padding(.bottom, 8)
     }
 
     private var heroLine: String {

@@ -1734,32 +1734,18 @@ struct ContactDetailSheet: View {
 
     private var hero: some View {
         VStack(spacing: 0) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Kagit.ink)
-                if let cover = live.effectiveProfileCover {
-                    SparkProfileCoverView(
-                        style: cover,
-                        height: 248,
-                        animated: live.avatarAnimated && !model.pausesAmbientMotion,
-                        fadeToColor: Kagit.ink
-                    )
-                }
-                if let sparkChar = live.effectiveSparkCharacter {
-                    SparkHeroProfileAvatar(
-                        character: sparkChar,
-                        frameStyle: SparkFrameStyle.resolved(live.avatarFrame, for: sparkChar),
-                        size: 148 * SparkFrameMetrics.holeRatio,
-                        animated: live.avatarAnimated && !model.pausesAmbientMotion,
-                        ozelPose: live.avatarPose ?? 0,
-                        level: model.avatarLevel(personID: live.id, name: live.shownName)
-                    )
-                } else {
-                    KagitPersonFace(personID: live.id, name: live.shownName, character: nil, avatarSize: 96)
-                }
-            }
-            .frame(height: 248)
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            KagitCoverHero(
+                cover: live.effectiveProfileCover,
+                character: live.effectiveSparkCharacter,
+                frameStyle: live.effectiveSparkCharacter.map { SparkFrameStyle.resolved(live.avatarFrame, for: $0) },
+                pose: live.avatarPose,
+                level: model.avatarLevel(personID: live.id, name: live.shownName),
+                name: live.shownName,
+                coverHeight: 196,
+                faceSize: 72,
+                animated: live.avatarAnimated && !model.pausesAmbientMotion,
+                fadeToColor: Kagit.ink
+            )
             .padding(.horizontal, 16)
             .padding(.top, 12)
 

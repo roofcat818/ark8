@@ -37,17 +37,20 @@ struct KagitSahneVisitView: View {
                 }
                 .padding(.horizontal, 8)
 
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(Kagit.ink)
-                    KagitPersonFace(
-                        personID: stage.personID,
-                        name: stage.personName,
-                        character: stage.character,
-                        avatarSize: 120
-                    )
-                }
-                .frame(height: 280)
+                KagitCoverHero(
+                    cover: visitCover,
+                    character: stage.character,
+                    frameStyle: SparkFrameStyle.resolved(model.avatarFrame(personID: stage.personID, name: stage.personName), for: stage.character),
+                    pose: model.avatarPose(for: stage.character, personID: stage.personID ?? "", name: stage.personName),
+                    level: model.avatarLevel(personID: stage.personID, name: stage.personName),
+                    name: stage.personName,
+                    coverHeight: 196,
+                    faceSize: 72,
+                    cornerRadius: 24,
+                    animated: !model.pausesAmbientMotion,
+                    fadeToColor: Kagit.ink,
+                    showsSavedScene: stage.personID == model.kodeID
+                )
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
@@ -141,6 +144,17 @@ struct KagitSahneVisitView: View {
             .environmentObject(model)
         }
         .task { await reload() }
+    }
+
+    private var visitCover: SparkProfileCoverStyle {
+        if stage.personID == model.kodeID || stage.contactID == model.kodeID {
+            return model.activeProfileCover ?? stage.character.defaultProfileCoverStyle
+        }
+        if let id = stage.contactID ?? stage.personID,
+           let contact = model.contacts.first(where: { $0.id == id }) {
+            return contact.effectiveProfileCover ?? stage.character.defaultProfileCoverStyle
+        }
+        return stage.character.defaultProfileCoverStyle
     }
 
     private var sharedAlan: KodeAlan? {

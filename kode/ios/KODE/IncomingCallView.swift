@@ -24,24 +24,19 @@ struct IncomingCallView: View {
                     .frame(height: 28)
                     .background(Capsule().fill(Kagit.callControl))
                     .padding(.top, 10)
-                ZStack {
-                    SparkProfileCoverView(
-                        style: cover,
-                        height: 292,
-                        animated: !model.pausesAmbientMotion,
-                        fadeToColor: Kagit.callStage
-                    )
-                    SparkHeroProfileAvatar(
-                        character: character,
-                        frameStyle: frame,
-                        size: 156 * SparkFrameMetrics.holeRatio,
-                        animated: !model.pausesAmbientMotion,
-                        ozelPose: contact?.avatarPose ?? 0,
-                        level: model.avatarLevel(personID: call.contactID, name: call.contactName)
-                    )
-                }
-                .frame(height: 292)
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                KagitCoverHero(
+                    cover: cover,
+                    character: character,
+                    frameStyle: frame,
+                    pose: contact?.avatarPose,
+                    level: model.avatarLevel(personID: call.contactID, name: call.contactName),
+                    name: contact?.shownName ?? call.contactName,
+                    coverHeight: 220,
+                    faceSize: 72,
+                    cornerRadius: 28,
+                    animated: !model.pausesAmbientMotion,
+                    fadeToColor: Kagit.callStage
+                )
                 .padding(.horizontal, 28)
                 .padding(.top, 16)
                 Text(contact?.shownName ?? call.contactName)
