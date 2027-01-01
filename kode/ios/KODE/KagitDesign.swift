@@ -229,24 +229,46 @@ struct KagitTabBar: View {
 
 // MARK: - Satır, kart, düğme, çip, sayfa
 
+/// TASARIM-SISTEMI Satır: yüz yuvası 52, dikey pay 12, sabit yükseklik 76.
+/// Çerçeveli yüz Üyeler rayı deliğini kullanır; tuval 52 yuvasının biraz dışına taşabilir, satır yüksekliği değişmez.
+enum KagitListRow {
+    static let height: CGFloat = 76
+    static let faceSlot: CGFloat = 52
+    static let framedHole: CGFloat = 36
+    static let verticalPadding: CGFloat = 12
+    static let gutter: CGFloat = 18
+}
+
 struct KagitRow: View {
     var title: String
     var preview: String
     var time: String? = nil
     var unread: Int = 0
+    var online: Bool = false
+    var previewColor: Color = Kagit.muted
+    var showsDivider: Bool = true
     var face: AnyView? = nil
+    var trailing: AnyView? = nil
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let face {
-                    face
-                } else {
-                    Circle().fill(Kagit.well)
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let face {
+                        face
+                    } else {
+                        Circle().fill(Kagit.well)
+                            .frame(width: KagitListRow.faceSlot, height: KagitListRow.faceSlot)
+                    }
+                }
+                if online {
+                    Circle()
+                        .fill(Kagit.online)
+                        .frame(width: 12, height: 12)
+                        .overlay(Circle().stroke(Kagit.paper, lineWidth: 2))
                 }
             }
-            .frame(width: 52, height: 52)
-            .clipShape(Circle())
+            .frame(width: KagitListRow.faceSlot, height: KagitListRow.faceSlot)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -255,12 +277,12 @@ struct KagitRow: View {
                     .lineLimit(1)
                 Text(preview)
                     .font(KagitFont.preview)
-                    .foregroundStyle(Kagit.muted)
+                    .foregroundStyle(previewColor)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
-                if let time {
+                if let time, !time.isEmpty {
                     Text(time)
                         .font(KagitFont.time)
                         .foregroundStyle(Kagit.muted)
@@ -274,8 +296,21 @@ struct KagitRow: View {
                         .background(Capsule().fill(Kagit.clay))
                 }
             }
+            if let trailing {
+                trailing
+            }
         }
-        .padding(.vertical, 12)
+        .padding(.horizontal, KagitListRow.gutter)
+        .frame(height: KagitListRow.height)
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle()
+                    .fill(Kagit.line)
+                    .frame(height: 1)
+                    .padding(.leading, KagitListRow.gutter + KagitListRow.faceSlot + 12)
+            }
+        }
+        .contentShape(Rectangle())
     }
 }
 

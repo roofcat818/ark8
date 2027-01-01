@@ -45,6 +45,8 @@ Profil kartı giyilen kapak, poz, çerçeve ve seviyeyi gösterir. Ad, KODE adı
 
 Avatar görünen her yerde mevcut Spark çerçevesi, mevcut ölçü ve oranıyla durur: Sahne yüz rayı ve sahne kartı, sohbet listesi, Alan üye yüzleri, profil kartı, gelen arama, Canlı Masa koltukları. Çerçeve yeniden çizilmez, boyanmaz, kırpılmaz. Sen kahramanı `ui-07`deki gibi çerçevesizdir: 112 pt daire, 3 pt `#F3EADC` kenar.
 
+Liste satırı tek bileşendir: `KagitRow`. `TASARIM-SISTEMI.md` Satır kuralı geçerlidir. Yüz yuvası 52 pt, ad 16/700, önizleme 13 `muted`, saat 11, dikey pay 12, sabit yükseklik 76 pt. Çerçeveli yüz Üyeler rayındaki 36 pt deliği kullanır. Çerçeve tuvali yuvanın biraz dışına taşabilir; satır yüksekliği değişmez. Sohbet Mesajlar, Kişiler ve Aramalar bu satırı kullanır. Ayar kartları satır kartı olarak kalır. Alanlar listesi kapak kartıdır, bu satır değildir.
+
 Alan evinin üst bandı Alan kapağını ve Alan fotoğrafını gösterir. Kapak yoksa `ui-04` pine geçişi kalır. Yönetici kapağa veya fotoğrafa dokununca doğrudan değişir. Alan ayarlarında Alan kapağı ve Alan fotoğrafı üstte büyük durur. Dokununca doğrudan değişir. Ayrı bir değiştir düğmesi yoktur.
 
 Alan listesinin ayrı kâğıt maketi yoktur. `SAYFA-ENVANTERI.md` bu sayfayı `ui-04` kalıbı sayar: Alan satırı, oluştur, katıl. `EKRANLAR.md` `ui-04`ün `AlanlarView` yerine geçtiğini yazar; `ui-05` oda sohbeti, `ui-24` Canlı Masa’dır. Liste Alan evindeki Alanlar düğmesinden açılır. Satır kapak küçük resmi, Alan fotoğrafı, ad, üye sayısı, canlı Masa ve okunmamışı gösterir. Oluştur, katıl ve davet mevcut `createAlan`, `joinAlan` ve `KozAlanInviteView` yolunu kullanır.

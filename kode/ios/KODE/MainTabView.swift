@@ -36,8 +36,8 @@ private struct MainTabChrome: View {
                 ZStack {
                     tabPage(0) { KagitSohbetHomeView() }
                     tabPage(2) { KagitSahneHomeView() }
-                    tabPage(3) { KagitAlanTabView() }
-                    tabPage(4) { KagitSenHomeView() }
+                    tabPage(3, bleedTop: true) { KagitAlanTabView() }
+                    tabPage(4, bleedTop: true) { KagitSenHomeView() }
                     if model.showFeedActivity, !model.hidesTabBar {
                         FeedActivityView()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -67,6 +67,7 @@ private struct MainTabChrome: View {
             }
         }
         .frame(width: UIScreen.main.bounds.width)
+        .modifier(KagitTabBleed(enabled: model.selectedTab == 3 || model.selectedTab == 4))
         .background(KODESwipeBack())
         .overlay(alignment: .topTrailing) {
             if statusMenuOpen && showsChrome {
@@ -154,11 +155,12 @@ private struct MainTabChrome: View {
         }
     }
 
-    private func tabPage<Content: View>(_ index: Int, @ViewBuilder content: () -> Content) -> some View {
+    private func tabPage<Content: View>(_ index: Int, bleedTop: Bool = false, @ViewBuilder content: () -> Content) -> some View {
         let on = model.selectedTab == index
         return content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
+            .modifier(KagitTabBleed(enabled: bleedTop))
+            .modifier(KagitTabClip(enabled: !bleedTop))
             .opacity(on ? 1 : 0)
             .allowsHitTesting(on)
             .background(KODEPageInteraction(enabled: on))
@@ -192,6 +194,32 @@ private struct MainTabChrome: View {
                 model.selectedTab = next
             }
         )
+    }
+}
+
+/// Alan and Sen covers start at the physical top. The tab page must leave the
+/// status-bar band unclipped so those covers can sit behind it.
+private struct KagitTabBleed: ViewModifier {
+    var enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.ignoresSafeArea(edges: .top)
+        } else {
+            content
+        }
+    }
+}
+
+private struct KagitTabClip: ViewModifier {
+    var enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.clipped()
+        } else {
+            content
+        }
     }
 }
 

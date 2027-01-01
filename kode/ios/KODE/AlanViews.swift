@@ -1068,7 +1068,8 @@ struct AlanSettingsView: View {
                         .padding(.horizontal, KagitSpace.gutter)
                         .padding(.bottom, 12)
                 }
-                .padding(.vertical, embedded ? 0 : 8)
+                .padding(.top, embedded ? 0 : 3)
+                .padding(.bottom, embedded ? 0 : 8)
                 .padding(.bottom, embedded ? 0 : KODEChromeMetrics.tabBarClearance)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -1104,7 +1105,7 @@ struct AlanSettingsView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.bottom, 4)
     }
 
     private var settingsChrome: some View {

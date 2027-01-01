@@ -361,6 +361,41 @@ extension AppModel {
         let geceVoice = alanRoomKey(alanID: "alan-kod-ekibi", roomID: "gece")
         demoRoomOccupancy[geceVoice] = RosterSummary(room: geceVoice, count: 3, cameras: 0, identities: ["KODE-KAGIT-ECE", "KODE-KAGIT-ARDA", "KODE-KAGIT-LARA"])
         demoRoomOccupancy["gece"] = demoRoomOccupancy[geceVoice]
+        calls = [
+            CallRecord(
+                id: "kagit-call-ece",
+                contactID: ece.id,
+                contactName: ece.displayName,
+                outgoing: true,
+                missed: false,
+                startedAt: t2102,
+                duration: 4 * 60 + 12,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            ),
+            CallRecord(
+                id: "kagit-call-can",
+                contactID: can.id,
+                contactName: can.displayName,
+                outgoing: false,
+                missed: true,
+                startedAt: yesterday,
+                duration: 0,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            ),
+            CallRecord(
+                id: "kagit-call-arda",
+                contactID: arda.id,
+                contactName: arda.displayName,
+                outgoing: false,
+                missed: false,
+                startedAt: yesterday.addingTimeInterval(-600),
+                duration: 68,
+                relayed: false,
+                expiresAt: now.addingTimeInterval(60 * 60 * 20)
+            )
+        ]
         feedActivity = (0..<3).map { index in
             FeedActivityItem(
                 id: "kagit-note-\(index)",

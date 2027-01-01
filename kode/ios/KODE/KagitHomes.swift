@@ -135,6 +135,9 @@ struct KagitSohbetHomeView: View {
     @State private var selectedGroupID: String?
     @State private var showKodi = false
     @State private var showArchive = false
+    @State private var showNewCall = false
+    @State private var showAddFriend = false
+    @State private var profileContact: Contact?
 
     var body: some View {
         NavigationStack {
@@ -162,6 +165,20 @@ struct KagitSohbetHomeView: View {
             }
             .navigationDestination(isPresented: $showArchive) {
                 ArchivedChatsList()
+            }
+            .sheet(isPresented: $showNewCall) {
+                CallContactPickerSheet {
+                    showNewCall = false
+                }
+                .presentationDetents([.height(420), .medium])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Kagit.paper)
+            }
+            .sheet(isPresented: $showAddFriend) {
+                AddFriendSheet()
+            }
+            .sheet(item: $profileContact) { contact in
+                ContactDetailSheet(contact: contact, editNickname: {}, standalone: true)
             }
         }
         .onChange(of: model.pendingOpenChatID) { _, id in
@@ -303,9 +320,9 @@ struct KagitSohbetHomeView: View {
         case .messages:
             messageList
         case .people:
-            ContactsView(inHub: true)
+            peopleList
         case .calls:
-            CallsHistoryView(inHub: true)
+            callList
         }
     }
 
@@ -318,13 +335,316 @@ struct KagitSohbetHomeView: View {
                         KagitRow(title: "Arşiv", preview: "\(model.totalArchivedChatsCount) sohbet", unread: model.archivedUnreadTotal)
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 18)
                 }
                 ForEach(sortedInbox, id: \.id) { item in
                     inboxRow(item)
                 }
             }
         }
+    }
+
+    private var peopleQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var pendingInFriends: [Contact] {
+        model.contacts.filter { contact in
+            contact.friendship == "pendingIn" && matchesPeopleQuery(contact)
+        }
+    }
+
+    private var pendingOutFriends: [Contact] {
+        model.contacts.filter { contact in
+            contact.friendship == "pendingOut" && matchesPeopleQuery(contact)
+        }
+    }
+
+    private var onlineFriends: [Contact] {
+        paperFriends.filter { $0.displayedPresence != .offline }
+            .sorted { $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending }
+    }
+
+    private var offlineFriends: [Contact] {
+        paperFriends.filter { $0.displayedPresence == .offline }
+            .sorted { $0.shownName.localizedCaseInsensitiveCompare($1.shownName) == .orderedAscending }
+    }
+
+    private var paperFriends: [Contact] {
+        model.contacts.filter { contact in
+            contact.friendship == "friends" && !contact.blocked && matchesPeopleQuery(contact)
+        }
+    }
+
+    private func matchesPeopleQuery(_ contact: Contact) -> Bool {
+        let q = peopleQuery
+        guard !q.isEmpty else { return true }
+        return contact.shownName.localizedCaseInsensitiveContains(q)
+            || contact.username.localizedCaseInsensitiveContains(q)
+    }
+
+    private var peopleList: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if !pendingInFriends.isEmpty {
+                    peopleSection("İstek")
+                    ForEach(pendingInFriends) { contact in
+                        requestRow(contact, outgoing: false)
+                    }
+                }
+                if !pendingOutFriends.isEmpty {
+                    peopleSection("Gönderilen")
+                    ForEach(pendingOutFriends) { contact in
+                        requestRow(contact, outgoing: true)
+                    }
+                }
+                if !onlineFriends.isEmpty {
+                    peopleSection("Çevrimiçi")
+                    ForEach(onlineFriends) { contact in
+                        friendRow(contact)
+                    }
+                }
+                if !offlineFriends.isEmpty {
+                    peopleSection("Çevrimdışı")
+                    ForEach(offlineFriends) { contact in
+                        friendRow(contact)
+                    }
+                }
+                if pendingInFriends.isEmpty && pendingOutFriends.isEmpty && onlineFriends.isEmpty && offlineFriends.isEmpty {
+                    Text("KODE adı veya QR ile arkadaş ekleyin.")
+                        .font(KagitFont.preview)
+                        .foregroundStyle(Kagit.muted)
+                        .padding(.horizontal, KagitListRow.gutter)
+                        .padding(.top, 24)
+                }
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                showAddFriend = true
+            } label: {
+                Text("Arkadaş ekle")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.sheet)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(Capsule().fill(Kagit.ink))
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 18)
+            .padding(.bottom, 12)
+            .accessibilityLabel("Arkadaş ekle")
+        }
+        .padding(.bottom, KODEChromeMetrics.tabBarClearance)
+    }
+
+    private func peopleSection(_ title: String) -> some View {
+        Text(title)
+            .font(KagitFont.section)
+            .foregroundStyle(Kagit.muted)
+            .padding(.horizontal, KagitListRow.gutter)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+    }
+
+    private func friendRow(_ contact: Contact) -> some View {
+        let character = AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter
+        return KagitRow(
+            title: contact.shownName,
+            preview: peopleStatus(contact),
+            online: contact.displayedPresence == .online,
+            face: AnyView(
+                KagitPersonFace(
+                    personID: contact.id,
+                    name: contact.shownName,
+                    character: character,
+                    avatarSize: KagitListRow.framedHole
+                )
+            ),
+            trailing: AnyView(friendActions(contact))
+        )
+        .onTapGesture { profileContact = contact }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(contact.shownName)
+    }
+
+    private func requestRow(_ contact: Contact, outgoing: Bool) -> some View {
+        let character = AvatarPreset(rawValue: contact.avatarPreset)?.sparkCharacter
+        return KagitRow(
+            title: contact.shownName,
+            preview: outgoing ? "Bekliyor" : "Arkadaşlık isteği",
+            face: AnyView(
+                KagitPersonFace(
+                    personID: contact.id,
+                    name: contact.shownName,
+                    character: character,
+                    avatarSize: KagitListRow.framedHole
+                )
+            ),
+            trailing: AnyView(requestActions(contact, outgoing: outgoing))
+        )
+    }
+
+    private func friendActions(_ contact: Contact) -> some View {
+        let offline = contact.displayedPresence == .offline
+        return HStack(spacing: 8) {
+            paperIconButton(icon: "bubble.left", label: "Mesaj") {
+                model.unhideChat(for: contact.id)
+                model.pendingOpenChatID = contact.id
+                model.selectedTab = 0
+            }
+            paperIconButton(icon: "phone", label: "Ara", enabled: !offline && !contact.blocked) {
+                model.startCall(with: contact)
+            }
+        }
+    }
+
+    private func requestActions(_ contact: Contact, outgoing: Bool) -> some View {
+        Group {
+            if outgoing {
+                Button("Yeniden gönder") { model.resendFriendRequest(contact) }
+                    .font(KagitFont.chip)
+                    .foregroundStyle(Kagit.pine)
+                    .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 8) {
+                    Button("Reddet") { model.declineFriend(contact) }
+                        .font(KagitFont.chip)
+                        .foregroundStyle(Kagit.muted)
+                        .buttonStyle(.plain)
+                    Button("Kabul") { model.acceptFriend(contact) }
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Kagit.sheet)
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .background(Capsule().fill(Kagit.clay))
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func paperIconButton(icon: String, label: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(enabled ? Kagit.ink : Kagit.muted)
+                .frame(width: 36, height: 36)
+                .background(Kagit.sheet)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Kagit.line, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+
+    private func peopleStatus(_ contact: Contact) -> String {
+        if contact.displayedPresence == .offline { return "Çevrimdışı" }
+        if !contact.presenceNote.isEmpty { return contact.presenceNote }
+        return contact.displayedPresence.pillLabel
+    }
+
+    private var filteredCalls: [CallRecord] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.calls.filter { call in
+            guard AppModel.shouldRecordInCallHistory(contactID: call.contactID) else { return false }
+            return q.isEmpty || call.contactName.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    private var callList: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                if filteredCalls.isEmpty {
+                    Text("Gelen, giden ve cevapsız aramalar burada durur.")
+                        .font(KagitFont.preview)
+                        .foregroundStyle(Kagit.muted)
+                        .padding(.horizontal, KagitListRow.gutter)
+                        .padding(.top, 24)
+                } else {
+                    ForEach(filteredCalls) { call in
+                        callRow(call)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Button {
+                showNewCall = true
+            } label: {
+                Text("Yeni arama")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Kagit.sheet)
+                    .padding(.horizontal, 18)
+                    .frame(height: 44)
+                    .background(Capsule().fill(Kagit.ink))
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 18)
+            .padding(.bottom, 12)
+            .accessibilityLabel("Yeni arama")
+        }
+        .padding(.bottom, KODEChromeMetrics.tabBarClearance)
+    }
+
+    private func callRow(_ call: CallRecord) -> some View {
+        let contact = model.contacts.first(where: { $0.id == call.contactID })
+        let character = contact.flatMap { AvatarPreset(rawValue: $0.avatarPreset)?.sparkCharacter }
+        return KagitRow(
+            title: call.contactName,
+            preview: callPreview(call),
+            time: kagitClock(call.startedAt),
+            previewColor: call.missed ? Kagit.clay : Kagit.muted,
+            face: AnyView(
+                KagitPersonFace(
+                    personID: call.contactID,
+                    name: call.contactName,
+                    character: character,
+                    avatarSize: KagitListRow.framedHole
+                )
+            ),
+            trailing: AnyView(callBackButton(contact))
+        )
+        .onTapGesture { openContact(call.contactID) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(call.contactName), \(callPreview(call))")
+    }
+
+    private func callBackButton(_ contact: Contact?) -> some View {
+        let blocked = contact?.blocked == true
+        return Button {
+            if let contact, !blocked {
+                model.startCall(with: contact)
+            }
+        } label: {
+            Image(systemName: "phone")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(blocked || contact == nil ? Kagit.muted : Kagit.ink)
+                .frame(width: 36, height: 36)
+                .background(Kagit.sheet)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Kagit.line, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(blocked || contact == nil)
+        .accessibilityLabel("Ara")
+    }
+
+    private func callPreview(_ call: CallRecord) -> String {
+        if call.missed { return "Cevapsız" }
+        let direction = call.outgoing ? "Giden" : "Gelen"
+        let seconds = Int(call.duration)
+        guard seconds > 0 else { return direction }
+        let length = seconds >= 60
+            ? String(format: "%d:%02d", seconds / 60, seconds % 60)
+            : "\(seconds) sn"
+        return "\(direction) · \(length)"
     }
 
     private enum InboxEntry: Identifiable {
@@ -417,52 +737,21 @@ struct KagitSohbetHomeView: View {
     }
 
     private func chatRow(title: String, preview: String, time: String, unread: Int, personID: String?, character: SparkCharacterID?, online: Bool) -> some View {
-        HStack(spacing: 12) {
-            ZStack(alignment: .topTrailing) {
+        KagitRow(
+            title: title,
+            preview: preview,
+            time: time,
+            unread: unread,
+            online: online,
+            face: AnyView(
                 KagitPersonFace(
                     personID: personID,
                     name: title,
                     character: character,
-                    avatarSize: 52
+                    avatarSize: KagitListRow.framedHole
                 )
-                if online {
-                    Circle()
-                        .fill(Kagit.online)
-                        .frame(width: 12, height: 12)
-                        .overlay(Circle().stroke(Kagit.paper, lineWidth: 2))
-                }
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(KagitFont.row)
-                    .foregroundStyle(Kagit.ink)
-                    .lineLimit(1)
-                Text(preview)
-                    .font(KagitFont.preview)
-                    .foregroundStyle(Kagit.muted)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(time)
-                    .font(KagitFont.time)
-                    .foregroundStyle(Kagit.muted)
-                if unread > 0 {
-                    Text(unread > 99 ? "99+" : "\(unread)")
-                        .font(KagitFont.unread)
-                        .foregroundStyle(Kagit.sheet)
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 20, minHeight: 20)
-                        .background(Capsule().fill(Kagit.clay))
-                }
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Kagit.line).frame(height: 1).padding(.leading, 82)
-        }
-        .contentShape(Rectangle())
+            )
+        )
     }
 
     private var filteredContacts: [Contact] {
@@ -584,6 +873,7 @@ struct KagitAlanHomeView: View {
             }
         }
         .background(Kagit.paper)
+        .ignoresSafeArea(edges: .top)
         .overlay {
             if showSettings, let alan {
                 AlanSettingsView(alanID: alan.id) {
@@ -727,7 +1017,7 @@ struct KagitAlanHomeView: View {
                 .accessibilityLabel("Alanlar")
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
@@ -975,6 +1265,7 @@ struct KagitAlanlarListView: View {
             }
         }
         .background(Kagit.paper)
+        .padding(.top, alanListStatusInset)
         .alert("Alan oluştur", isPresented: $showCreate) {
             TextField("Alan adı", text: $nameDraft)
             Button("Oluştur") {
@@ -1000,6 +1291,13 @@ struct KagitAlanlarListView: View {
             KozAlanInviteView(alan: alan)
                 .environmentObject(model)
         }
+    }
+
+    /// Alan sekmesi kapağı durum çubuğunun arkasına çıkar. Liste başlığı o bandın altında kalır.
+    private var alanListStatusInset: CGFloat {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
+        return window?.safeAreaInsets.top ?? 47
     }
 
     private var header: some View {
@@ -1040,7 +1338,7 @@ struct KagitAlanlarListView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(alan.name)
-                            .font(KagitFont.row)
+                            .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(Kagit.ink)
                             .lineLimit(1)
                         if current {
@@ -1064,7 +1362,8 @@ struct KagitAlanlarListView: View {
                         .background(Capsule().fill(Kagit.clay))
                 }
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
             .background(Kagit.sheet)
             .overlay(
                 RoundedRectangle(cornerRadius: KagitRadius.rowCard, style: .continuous)
@@ -1101,40 +1400,40 @@ struct KagitAlanlarListView: View {
                     LinearGradient(colors: [Kagit.pine, Kagit.alanDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }
             }
-            .frame(width: 72, height: 48)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 112, height: 72)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             alanPhoto(alan)
-                .padding(.leading, 4)
-                .padding(.bottom, 2)
+                .padding(.leading, 6)
+                .offset(y: 10)
             if live {
                 Circle()
                     .fill(Kagit.online)
-                    .frame(width: 12, height: 12)
+                    .frame(width: 14, height: 14)
                     .overlay(Circle().stroke(Kagit.sheet, lineWidth: 2))
-                    .padding(.trailing, 4)
-                    .padding(.bottom, 4)
+                    .padding(.trailing, 6)
+                    .padding(.bottom, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             }
         }
-        .frame(width: 72, height: 52)
+        .frame(width: 112, height: 84, alignment: .top)
     }
 
     private func alanPhoto(_ alan: KodeAlan) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Kagit.sheet)
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Kagit.sheet)
             if let data = alan.iconJPEG, let image = UIImage(data: data) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
             } else {
                 Text(String(alan.name.prefix(1)).uppercased())
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.system(size: 18, weight: .heavy))
                     .foregroundStyle(Kagit.pine)
             }
         }
-        .frame(width: 28, height: 28)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Kagit.paper, lineWidth: 2))
+        .frame(width: 44, height: 44)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Kagit.paper, lineWidth: 3))
     }
 
     private func alanCoverImage(_ alan: KodeAlan) -> UIImage? {
@@ -1528,10 +1827,12 @@ struct KagitSenHomeView: View {
             .background(Kagit.paper)
             .ignoresSafeArea(edges: .top)
             .toolbar(.hidden, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationDestination(item: $route) { route in
                 destination(route)
             }
         }
+        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showAllSettings) {
             SettingsHubView()
         }
@@ -1561,9 +1862,10 @@ struct KagitSenHomeView: View {
                     .foregroundStyle(Kagit.line)
             }
             .padding(.bottom, 16)
-            .padding(.top, 78)
+            .padding(.top, 87)
         }
         .frame(height: 250)
+        .clipped()
     }
 
     private var heroLine: String {

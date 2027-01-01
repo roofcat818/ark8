@@ -57,34 +57,7 @@ struct AlanCanliSahneView: View {
     }
 
     var body: some View {
-        ZStack {
-            KozBackdrop()
-            if model.alanlar.isEmpty {
-                emptyWelcome
-            } else if let alan, let room, !model.showsAlanList {
-                VStack(spacing: 0) {
-                    if model.alanScreenTabOpen, model.remoteScreenShare, model.isAlanHangout {
-                        ScreenShareViewer(
-                            peerName: model.remoteScreenSharerName,
-                            embedded: true,
-                            onClose: { model.alanScreenTabOpen = false },
-                            onExpand: { model.showAlanScreenViewer = true }
-                        )
-                        .environmentObject(model)
-                    } else {
-                        sahne(alan: alan, room: room)
-                            .task(id: alan.id) {
-                                guard showsNewBadge(alan) else { return }
-                                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                                if !Task.isCancelled { model.rememberVisitedAlan(alan.id) }
-                            }
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            } else {
-                alanlarimList
-            }
-        }
+        sahneRoot
         .kodeTabRoot()
         .onAppear {
             syncSelection()
@@ -233,6 +206,42 @@ struct AlanCanliSahneView: View {
                 )
             }
         }
+    }
+
+    /// Xcode 26 type-checks this tree separately from the modifier chain on `body`.
+    private var sahneRoot: some View {
+        ZStack {
+            KozBackdrop()
+            if model.alanlar.isEmpty {
+                emptyWelcome
+            } else if let alan, let room, !model.showsAlanList {
+                sahneOrShare(alan: alan, room: room)
+            } else {
+                alanlarimList
+            }
+        }
+    }
+
+    private func sahneOrShare(alan: KodeAlan, room: KodeAlanRoom) -> some View {
+        VStack(spacing: 0) {
+            if model.alanScreenTabOpen, model.remoteScreenShare, model.isAlanHangout {
+                ScreenShareViewer(
+                    peerName: model.remoteScreenSharerName,
+                    embedded: true,
+                    onClose: { model.alanScreenTabOpen = false },
+                    onExpand: { model.showAlanScreenViewer = true }
+                )
+                .environmentObject(model)
+            } else {
+                sahne(alan: alan, room: room)
+                    .task(id: alan.id) {
+                        guard showsNewBadge(alan) else { return }
+                        try? await Task.sleep(nanoseconds: 2_500_000_000)
+                        if !Task.isCancelled { model.rememberVisitedAlan(alan.id) }
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// Listede sağdaki sekme, açılmamış yeni Alan varsa onu, yoksa son ziyaret edilen Alan'ı gösterir.
