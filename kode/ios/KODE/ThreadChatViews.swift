@@ -85,15 +85,6 @@ struct ThreadChatScreen: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: KODESpace.sm) {
-                        if visibleMessages.isEmpty {
-                            KODEEmptyState(
-                                icon: "bubble.left.and.bubble.right",
-                                title: "Henüz mesaj yok",
-                                detail: "İlk mesajı yazarak sohbeti başlatın."
-                            )
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 48)
-                        }
                         ForEach(visibleMessages) { message in
                             bubble(message)
                                 .id(message.id)

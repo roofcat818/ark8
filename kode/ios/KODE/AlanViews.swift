@@ -488,28 +488,6 @@ struct AlanRoomChatScreen: View {
                 .padding(.bottom, 72)
             }
             .background(Koz.ink)
-            .overlay {
-                if thread.isEmpty {
-                    let duyuru = room?.name.localizedCaseInsensitiveContains("duyuru") == true
-                    VStack(spacing: 8) {
-                        Image(systemName: duyuru ? "megaphone" : "text.bubble")
-                            .font(.system(size: 28, weight: .semibold))
-                            .foregroundStyle(Koz.ember)
-                            .frame(width: 56, height: 56)
-                            .background(Koz.ember.opacity(0.12))
-                            .clipShape(Circle())
-                        Text(duyuru ? "Henüz duyuru yok" : "Bu odada henüz mesaj yok")
-                            .font(KODEType.headline)
-                            .foregroundStyle(Koz.paper)
-                        Text(duyuru ? "Yöneticiler duyuruları bu odaya yazar." : "İlk mesajı yazarak sohbeti başlat.")
-                            .font(KODEType.caption)
-                            .foregroundStyle(Koz.muted)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.horizontal, 24)
-                    .allowsHitTesting(false)
-                }
-            }
             .clipped()
             .layoutPriority(0)
             .kozChatKeyboardDismiss()

@@ -916,6 +916,14 @@ struct ChatScreen: View {
             }
             .fixedSize()
             .accessibilityLabel("GIF")
+            Button { showVideoNote = true } label: {
+                Image(systemName: "video")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Koz.muted)
+                    .frame(width: 32, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Video not")
         }
         .foregroundStyle(model.palette.text)
         .padding(.leading, 6)

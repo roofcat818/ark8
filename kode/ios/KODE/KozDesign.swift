@@ -769,7 +769,7 @@ struct KozBubble: ViewModifier {
             .background(outgoing ? Koz.mineGradient : Koz.theirsGradient)
             .clipShape(shape)
             .overlay(shape.stroke(highlighted ? Koz.spark : (outgoing ? Color.clear : Koz.bubbleTheirsLine), lineWidth: highlighted ? 2 : 1))
-            .shadow(color: outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22), radius: 6, y: 3)
+            .shadow(color: KODETheme.shared.kind.isLight ? .clear : (outgoing ? Koz.ember.opacity(0.16) : Color.black.opacity(0.22)), radius: 6, y: 3)
     }
 }
 

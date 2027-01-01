@@ -461,22 +461,6 @@ struct KagitSohbetHomeView: View {
                 }
             }
         }
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                showAddFriend = true
-            } label: {
-                Text("Arkadaş ekle")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Kagit.sheet)
-                    .padding(.horizontal, 18)
-                    .frame(height: 44)
-                    .background(Capsule().fill(Kagit.ink))
-            }
-            .buttonStyle(.plain)
-            .padding(.trailing, 18)
-            .padding(.bottom, 12)
-            .accessibilityLabel("Arkadaş ekle")
-        }
         .padding(.bottom, KODEChromeMetrics.tabBarClearance)
     }
 
@@ -613,22 +597,6 @@ struct KagitSohbetHomeView: View {
                     }
                 }
             }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            Button {
-                showNewCall = true
-            } label: {
-                Text("Yeni arama")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Kagit.sheet)
-                    .padding(.horizontal, 18)
-                    .frame(height: 44)
-                    .background(Capsule().fill(Kagit.ink))
-            }
-            .buttonStyle(.plain)
-            .padding(.trailing, 18)
-            .padding(.bottom, 12)
-            .accessibilityLabel("Yeni arama")
         }
         .padding(.bottom, KODEChromeMetrics.tabBarClearance)
     }
